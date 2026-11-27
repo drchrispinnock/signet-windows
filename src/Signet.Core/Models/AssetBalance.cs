@@ -27,6 +27,13 @@ public sealed record AssetBalance(string Id, AssetBalance.AssetKind Kind, string
     /// <summary><c>fa1.2</c> / <c>fa2</c> for tokens.</summary>
     public string? Standard { get; init; }
     /// <summary>
+    /// A token's balance in its smallest unit, exactly as the indexer gave it, and its decimal
+    /// places: what a transfer is made of (<c>Amount</c> is only for display).
+    /// </summary>
+    public string? RawAmount { get; init; }
+    public int Decimals { get; init; }
+    public bool IsFA12 => string.Equals(Standard, "fa1.2", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
     /// Why the amount could not be read (the Etherlink node unreachable); the row shows this
     /// instead of a figure.
     /// </summary>
@@ -50,7 +57,7 @@ public sealed record AssetBalance(string Id, AssetBalance.AssetKind Kind, string
     // The breakdown and logos are part of the value: an unchanged refresh must compare equal (no redraw).
     public bool Equals(AssetBalance? other) =>
         other is not null && Id == other.Id && Layer == other.Layer && Kind == other.Kind && Name == other.Name && Symbol == other.Symbol && Amount == other.Amount &&
-        Standard == other.Standard && Unavailable == other.Unavailable && Details.SequenceEqual(other.Details) && IconURLs.SequenceEqual(other.IconURLs);
+        Standard == other.Standard && RawAmount == other.RawAmount && Decimals == other.Decimals && Unavailable == other.Unavailable && Details.SequenceEqual(other.Details) && IconURLs.SequenceEqual(other.IconURLs);
     public override int GetHashCode() => HashCode.Combine(Id, Kind, Amount);
 
     /// <summary>
@@ -78,6 +85,19 @@ public sealed record AssetBalance(string Id, AssetBalance.AssetKind Kind, string
 
     /// <summary>The Shielded row before the TzEL wallet exists: always 0 tz.</summary>
     public static readonly AssetBalance ShieldedPlaceholder = new("shielded", new AssetKind.Shielded(), "Shielded", "tz", 0);
+
+    /// <summary>
+    /// A smallest-unit amount as plain decimal text in whole units, every digit kept and no
+    /// grouping (<c>"1500000"</c> with 6 decimals is <c>"1.5"</c>), for an amount field.
+    /// </summary>
+    public static string PlainAmount(string raw, int decimals)
+    {
+        if (decimals <= 0) return raw;
+        var padded = new string('0', Math.Max(0, decimals + 1 - raw.Length)) + raw;
+        var whole = padded[..^decimals];
+        var fraction = padded[^decimals..].TrimEnd('0');
+        return fraction.Length == 0 ? whole : $"{whole}.{fraction}";
+    }
 
     public static string Format(decimal amount, string symbol) =>
         $"{amount.ToString("#,0.######", CultureInfo.CurrentCulture)} {symbol}";

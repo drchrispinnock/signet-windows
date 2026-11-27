@@ -21,12 +21,13 @@ public class MoveAssetsTests
         private readonly List<TokenTransferRequest> sent = [];
         public TezBalance Balance = new(10);
         public List<NFT> NftList = [];
+        public List<AssetBalance> TokenList = [];
         public Portfolio.PortfolioState State = new Portfolio.PortfolioState.Complete();
         public bool IsBaker;
         public IReadOnlyList<TokenTransferRequest> Sent { get { lock (gate) return sent.ToList(); } }
 
         public override Task<TezBalance> TezBalanceFor(Address address) => Task.FromResult(Balance);
-        public override Task<Portfolio> PortfolioFor(Address address) => Task.FromResult(new Portfolio([], NftList, State));
+        public override Task<Portfolio> PortfolioFor(Address address) => Task.FromResult(new Portfolio(TokenList, NftList, State));
         public override Task<DelegateInfo> DelegateInfoFor(Address address) => Task.FromResult(IsBaker
             ? new DelegateInfo(address, new DelegateInfo.BakerRecord(false, null, null, [], null, []), null)
             : new DelegateInfo(null, null, null));
@@ -36,6 +37,23 @@ public class MoveAssetsTests
             lock (gate) { sent.Add(request); count = sent.Count; }
             return Task.FromResult(new SentOperation($"ooMove{count}"));
         }
+    }
+
+    [Fact]
+    public async Task TokensMoveWithTheNFTsAndTheTezIsSweptLast()
+    {
+        var gine = new AssetBalance($"{TokenTransferTests.Fa2}:0", new AssetBalance.AssetKind.Token(TokenTransferTests.Fa2, "0"), "Aubergine", "GINE", 30_000) { Standard = "fa2", RawAmount = "30000000000", Decimals = 6 };
+        var rice = new AssetBalance($"{TokenTransferTests.Fa12}:0", new AssetBalance.AssetKind.Token(TokenTransferTests.Fa12, "0"), "RICE", "RICE", 1) { Standard = "fa1.2", RawAmount = "10", Decimals = 1 };
+        var unknown = new AssetBalance("KT1MZg99PxMDEENwB4Fi64xkqAVh5d1rv8Z9:0", new AssetBalance.AssetKind.Token("KT1MZg99PxMDEENwB4Fi64xkqAVh5d1rv8Z9", "0"), "PEPE", "PEPE", 5) { Standard = "fa2" };
+        var chain = new Chain { NftList = [Nft(1)], TokenList = [gine, rice, unknown] };
+        var model = MakeModel(chain);
+        var plan = await model.PlanMoveAssets(Main, Book);
+        var layer = plan.Layers[0];
+        Assert.True(layer.Tokens.Select(t => t.Symbol).SequenceEqual(["GINE", "RICE"]) && layer.TokensLeftBehind.Select(t => t.Symbol).SequenceEqual(["PEPE"]));
+        var request = layer.Batches[^1].Request;
+        Assert.Equal(["30000000000", "10", "1"], request.Transfers.Select(t => t.Amount));
+        Assert.True(request.Transfers[1].IsFA12 && request.TezMutez is not null);
+        Assert.Equal([TokenTransferTests.Fa2, TokenTransferTests.Fa12, Contract], request.Contracts);
     }
 
     private static NFT Nft(int id, decimal editions = 1, bool transferable = true) =>

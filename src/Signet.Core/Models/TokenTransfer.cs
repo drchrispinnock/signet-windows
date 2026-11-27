@@ -5,21 +5,55 @@ using Signet.Services;
 namespace Signet.Models;
 
 /// <summary>
-/// One FA2 token movement: <c>Amount</c> editions of <c>TokenId</c> at <c>Contract</c>, both as the decimal
-/// text of a nat, as the bridge's <c>tokenTransferParams</c> reads them.
+/// One token movement: <c>Amount</c> (in the token's smallest unit, or editions of an NFT) of
+/// <c>TokenId</c> at <c>Contract</c>, both as the decimal text of a nat, as the bridge's
+/// <c>tokenTransferParams</c> reads them. <c>Standard</c> is null for FA2 and <c>"fa1.2"</c> for an FA1.2
+/// token, which has a <c>transfer</c> of its own and no token ids (its id is 0).
 /// </summary>
 public sealed record TokenTransfer(
     [property: JsonPropertyName("contract")] string Contract,
     [property: JsonPropertyName("tokenId")] string TokenId,
-    [property: JsonPropertyName("amount")] string Amount)
+    [property: JsonPropertyName("amount")] string Amount,
+    [property: JsonPropertyName("standard"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Standard = null)
 {
     public TokenTransfer(NFT nft, int amount) : this(nft.Contract, nft.TokenId, Math.Max(0, amount).ToString(System.Globalization.CultureInfo.InvariantCulture)) { }
+
+    /// <summary><c>rawAmount</c> of a fungible token from the Assets tab (<c>AssetBalance.RawAmount</c> for all of it).</summary>
+    public static TokenTransfer? FromToken(AssetBalance token, string rawAmount) =>
+        token.Kind is AssetBalance.AssetKind.Token(var contract, var tokenId)
+            ? new TokenTransfer(contract, tokenId, rawAmount, token.IsFA12 ? "fa1.2" : null)
+            : null;
+
+    [JsonIgnore]
+    public bool IsFA12 => Standard == "fa1.2";
 
     public static bool IsNat(string text) =>
         text.Length is > 0 and <= 40 && text.All(char.IsAsciiDigit) && (text == "0" || !text.StartsWith('0'));
 
     [JsonIgnore]
-    public bool IsValid => new Address(Contract) is { IsContract: true, IsValidAccount: true } && IsNat(TokenId) && IsNat(Amount) && Amount != "0";
+    public bool IsValid =>
+        new Address(Contract) is { IsContract: true, IsValidAccount: true } && IsNat(TokenId) && IsNat(Amount) && Amount != "0"
+        && (Standard is null || (Standard == "fa1.2" && TokenId == "0"));
+
+    /// <summary>
+    /// The smallest-unit amount for <c>text</c> typed in whole units of a token with <c>decimals</c>
+    /// places (<c>"1.5"</c> with 6 decimals is <c>"1500000"</c>): digits only, no more decimal places
+    /// than the token has, not zero. null otherwise. Exact: no floating point.
+    /// </summary>
+    public static string? RawAmountFrom(string text, int decimals)
+    {
+        var parts = text.Trim().Replace(',', '.').Split('.');
+        if (parts.Length is < 1 or > 2 || decimals < 0) return null;
+        var whole = parts[0];
+        var fraction = parts.Length == 2 ? parts[1] : "";
+        if ((whole.Length == 0 && fraction.Length == 0) || !whole.All(char.IsAsciiDigit) || !fraction.All(char.IsAsciiDigit) || fraction.Length > decimals) return null;
+        var digits = (whole + fraction + new string('0', decimals - fraction.Length)).TrimStart('0');
+        return digits.Length is 0 or > 40 ? null : digits;
+    }
+
+    /// <summary>Whether the nat <c>a</c> is at most the nat <c>b</c> (both canonical decimal text).</summary>
+    public static bool NatIsAtMost(string a, string b) =>
+        a.Length != b.Length ? a.Length < b.Length : string.CompareOrdinal(a, b) <= 0;
 }
 
 /// <summary>
@@ -39,15 +73,33 @@ public sealed record TokenTransferRequest(Address To, IReadOnlyList<TokenTransfe
     public const int MaxTokens = 100;
 
     public bool IsBurn => To == BurnAddress;
-    /// <summary>Operations in the group, as the approved limits must list them: one per contract, then the tez.</summary>
+    /// <summary>
+    /// Operations in the group, as the approved limits must list them: one per FA2 contract and
+    /// one per FA1.2 transfer, in the order they first appear, then the tez.
+    /// </summary>
     public int OperationCount => Contracts.Count + (TezMutez is null ? 0 : 1);
     public int Count => Transfers.Count;
-    /// <summary>The contracts called, one operation each, in the order they first appear.</summary>
-    public IReadOnlyList<string> Contracts => Transfers.Select(t => t.Contract).Distinct().ToList();
+    /// <summary>
+    /// The contract of each token call, as the bridge builds them: an FA2 contract once, at its
+    /// first transfer; an FA1.2 contract once per transfer (its <c>transfer</c> moves one amount).
+    /// </summary>
+    public IReadOnlyList<string> Contracts
+    {
+        get
+        {
+            var calls = new List<string>();
+            foreach (var transfer in Transfers)
+                if (transfer.IsFA12 || !calls.Contains(transfer.Contract)) calls.Add(transfer.Contract);
+            return calls;
+        }
+    }
+    /// <summary>A contract named both as FA2 and as FA1.2 in one request cannot be right.</summary>
+    private bool StandardsAgree => Transfers.GroupBy(t => t.Contract).All(g => g.Select(t => t.IsFA12).Distinct().Count() == 1);
     public bool IsValid
     {
         get
         {
+            if (!StandardsAgree) return false;
             if (TezMutez is { } tez && !(Mutez.IsValid(tez) && tez != "0" && !tez.StartsWith('0') &&
                                          (long.TryParse(tez, out var v) ? v : long.MaxValue) <= 9_007_199_254_740_991)) return false;
             if (TezMutez is not null && IsBurn) return false;
@@ -60,7 +112,11 @@ public sealed record TokenTransferRequest(Address To, IReadOnlyList<TokenTransfe
 
     /// <summary>As the bridge's <c>tokenTransferParams</c> reads the transfers (keys sorted).</summary>
     public string TransfersJSON => JsonSerializer.Serialize(Transfers.Select(t =>
-        new SortedDictionary<string, string>(StringComparer.Ordinal) { ["amount"] = t.Amount, ["contract"] = t.Contract, ["tokenId"] = t.TokenId }));
+    {
+        var row = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["amount"] = t.Amount, ["contract"] = t.Contract, ["tokenId"] = t.TokenId };
+        if (t.Standard is { } standard) row["standard"] = standard;
+        return row;
+    }));
 
     public bool Equals(TokenTransferRequest? other) => other is not null && To == other.To && Transfers.SequenceEqual(other.Transfers) && TezMutez == other.TezMutez;
     public override int GetHashCode() => HashCode.Combine(To, Transfers.Count);

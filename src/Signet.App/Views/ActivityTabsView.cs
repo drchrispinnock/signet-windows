@@ -258,6 +258,14 @@ public sealed partial class ActivityTabsView : UserControl
         if (contract is not null)
         {
             var menu = new MenuFlyout();
+            // Transfer… when the account can sign for the token's layer (upstream's TokenActions).
+            if (model.CanTransferToken(token))
+            {
+                var transfer = new MenuFlyoutItem { Text = "Transfer…" };
+                transfer.Click += (_, _) => model.TokenOperation = token;
+                menu.Items.Add(transfer);
+                menu.Items.Add(new MenuFlyoutSeparator());
+            }
             var copy = new MenuFlyoutItem { Text = "Copy contract address" };
             copy.Click += (_, _) => Pasteboard.SetString(contract);
             menu.Items.Add(copy);

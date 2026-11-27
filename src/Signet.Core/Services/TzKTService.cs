@@ -255,6 +255,8 @@ public sealed class TzKTService(Uri baseURL, HttpClient? http = null)
             {
                 IconURLs = icons,
                 Standard = row.Token.Standard,
+                RawAmount = TokenTransfer.IsNat(row.Balance) ? row.Balance : null,
+                Decimals = decimals,
             };
         })
         .OfType<AssetBalance>()

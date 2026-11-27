@@ -114,7 +114,7 @@ public sealed partial class MoveAssetsSheet : Sheet
         Form.Children.Add(to);
 
         var network = model.Network;
-        Form.Children.Add(Note($"Everything in the first account moves to the second: its tez and its NFTs on {network.Name}{(network.HasL2 ? $" and on {network.L2Name}" : "")}. Fungible tokens and domains are not moved yet."));
+        Form.Children.Add(Note($"Everything in the first account moves to the second: its tez, tokens and NFTs on {network.Name}{(network.HasL2 ? $" and on {network.L2Name}" : "")}. Domains are not moved yet."));
     }
 
     private void BuildWarnings()
@@ -156,10 +156,17 @@ public sealed partial class MoveAssetsSheet : Sheet
                 var section = new StackPanel { Spacing = 6 };
                 section.Children.Add(new TextBlock { Text = layer.Name, FontWeight = FontWeights.SemiBold });
                 section.Children.Add(LabeledContent("Tez", new TextBlock { Text = AssetBalance.Format(layer.Tez, "tz") }));
+                section.Children.Add(LabeledContent("Tokens", new TextBlock
+                {
+                    Text = layer.Tokens.Count == 0 ? "None" : layer.Tokens.Count <= 3 ? string.Join(", ", layer.Tokens.Select(t => t.FormattedAmount)) : $"{layer.Tokens.Count} tokens",
+                    TextWrapping = TextWrapping.Wrap, MaxWidth = 340, TextAlignment = TextAlignment.Right,
+                }));
                 section.Children.Add(LabeledContent("NFTs", new TextBlock { Text = layer.Nfts.Count == 0 ? "None" : $"{layer.Nfts.Count} ({layer.Editions} edition{(layer.Editions == 1 ? "" : "s")})" }));
                 section.Children.Add(LabeledContent("Fees and storage", new TextBlock { Text = AssetBalance.Format(layer.Cost, "tz") }));
                 if (layer.Batches.Count > 1)
-                    section.Children.Add(Note($"{layer.Batches.Count} operations, one after another (at most {TokenTransferRequest.MaxTokens} NFTs each)."));
+                    section.Children.Add(Note($"{layer.Batches.Count} operations, one after another (at most {TokenTransferRequest.MaxTokens} tokens and NFTs each)."));
+                if (layer.TokensLeftBehind.Count > 0)
+                    section.Children.Add(Caution($"{layer.TokensLeftBehind.Count} token{(layer.TokensLeftBehind.Count == 1 ? "'s" : "s'")} exact balance is unknown, so {(layer.TokensLeftBehind.Count == 1 ? "it stays" : "they stay")}."));
                 if (layer.LeftBehind.Count > 0)
                     section.Children.Add(Caution($"{layer.LeftBehind.Count} NFT{(layer.LeftBehind.Count == 1 ? " is" : "s are")} marked as not transferable and stay{(layer.LeftBehind.Count == 1 ? "s" : "")}."));
                 Form.Children.Add(Group(section));

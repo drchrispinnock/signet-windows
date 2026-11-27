@@ -12,6 +12,8 @@ public sealed partial class WalletViewModel
 {
     /// <summary>The NFTs a Transfer or Burn was started on from the grid's context menu; the sheet shows while set.</summary>
     [ObservableProperty] private NFTOperation? nftOperation;
+    /// <summary>The fungible token a Transfer was started on from the Assets tab; the sheet shows while set.</summary>
+    [ObservableProperty] private AssetBalance? tokenOperation;
     /// <summary>The tokens whose artwork is being downloaded, while the Download sheet is up.</summary>
     [ObservableProperty] private NFTDownload? nftDownload;
 
@@ -31,6 +33,13 @@ public sealed partial class WalletViewModel
         if (layer == 2) return Network.HasL2 && wallet.Address.IsUsableOnEtherlink && Layer2Chain is not null;
         return layer == 1;
     }
+
+    /// <summary>
+    /// Whether a fungible token from the Assets tab can be transferred: the account can sign on
+    /// its layer and the indexer gave its exact balance.
+    /// </summary>
+    public bool CanTransferToken(AssetBalance token) =>
+        token.Kind is AssetBalance.AssetKind.Token && token.RawAmount is { } raw && raw != "0" && CanTransferTokens(token.Layer);
 
     /// <summary>The network tokens on <c>layer</c> live on, for explorer links.</summary>
     public Network TokenNetwork(int layer) => layer == 2 ? Network.Layer2 ?? Network : Network;
