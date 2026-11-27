@@ -52,7 +52,7 @@ public sealed partial class ReceiveSheet : Sheet
         this.wallet = wallet;
         this.domains = domains;
         this.model = model;
-        var picker = new ChainSidePicker(side, showsEtherlink && model is not null);
+        var picker = new ChainSidePicker(side, showsEtherlink && model is not null, "EVM");
         picker.SideChanged += async picked =>
         {
             side = picked;

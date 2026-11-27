@@ -23,7 +23,8 @@ public static class ChainSideExtensions
 
 /// <summary>
 /// The chain's logo and, when <c>canSwitch</c>, a drop-down beside it to switch between Tezos and
-/// Etherlink. Used at the top left of the Receive and Send sheets.
+/// Etherlink. Used at the top left of the Receive and Send sheets; Receive names the second side
+/// "EVM", since what it shows there is the account's address on Etherlink's EVM side.
 /// </summary>
 public sealed partial class ChainSidePicker : UserControl
 {
