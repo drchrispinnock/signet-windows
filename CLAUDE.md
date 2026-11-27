@@ -127,7 +127,7 @@ contract. Then pin it with `git -C upstream checkout <sha>; git add upstream` an
 
 ## Status
 
-The pin is upstream `7586d85` (main, 2026-11-18, release 0.9.19), and everything up to it is ported: every
+The pin is upstream `1ba11a4` (main, 2026-11-27, release 0.9.20), and everything up to it is ported: every
 feature (TzEL included), the infrastructure behind them, and every upstream test suite (the
 Linux/FreeBSD build commits `00269fa`, `445e047`, `98dd8d7`, `45f6849`, `548b3b1`, `a85aa92`, `52dca2f` need nothing
 here, nor do the iOS commit `0c263c2`, the manuscript, release-workflow and bridge-only commits). Upstream rewrote its
@@ -382,9 +382,41 @@ Windows-specific porting notes:
   has it only while Shadownet's Layer 2 is on or it is in use; dApps get its Layer 2 only then.
   Windows difference: the Networks sheet refills its picker when a Layer 2 switch changes what is
   offered (SwiftUI does this by itself).
-- Receive's Etherlink side (the EVM alias, its check and the link) is switched off by
-  `EtherlinkAlias.IsOffered` (false, upstream `bea3e76`): Etherlink 8.0 replaces the alias
-  derivation (RFC-26051). The model, bridge calls and tests for the alias remain.
+- Etherlink 8.0 alias (upstream `8fa1eb0`, `e6674c8`, `cca8e68`): `EtherlinkAlias.AddressFor` is the
+  RFC-26051 CREATE2 alias for tz1–tz3 (`LegacyAddressFor` the old Keccak one), an old kernel's
+  answer is `EtherlinkAliasStatus.AwaitingUpgrade` (so `EvmAddress` is nullable) and linking is
+  refused there (`ChainError.EtherlinkAliasNotUpgraded`). `IsOffered` is true again; Receive's
+  picker names the second side "EVM".
+- Withdrawals (upstream `1de29cc`, `2d7a368`): `IChainService.EstimateEtherlinkWithdrawal` /
+  `SendEtherlinkWithdrawal` (default members refuse, as upstream's protocol extension),
+  `BridgeEstimate.IsWithdrawal`, `EstimateBridgeWithdrawal`, `BridgeToTezos`; the Bridge sheet
+  offers Slow withdrawals. `EtherlinkLiveTests.WithdrawsFromPreviewnetToTezos` passes.
+- Move assets, token and domain transfers (upstream `fb9eb62`, `ebdbd7d`, `fd6331f`, `1f373e7`):
+  `WalletViewModel+MoveAssets.cs` and `MoveAssetsSheet` (Windows: Back is the dialog's secondary
+  button); `TokenTransferRequest.TezMutez` and `Records` (an init property, not a positional
+  parameter; `ExtraBridgeArguments`), `DomainRecordUpdate`, `TokenTransfer.Standard`;
+  `TransferTokenSheet` and `TransferDomainSheet` from the Assets and Domains tabs' row menus.
+  Upstream's `TokenTransfer(token:rawAmount:)` is `TokenTransfer.FromToken`, `rawAmount(from:)`
+  `RawAmountFrom`, `nat(_:isAtMost:)` `NatIsAtMost`.
+- Experimental Features (upstream `59aa2e3`, `4a11c7d`, `f454017`, `dce530c`): `Layer2Branding`,
+  `LayerMarks` and `ConsolidatedBalances` in `Models/Layer2Branding.cs`; user-facing text says
+  `Brand.L2` and logos use `Brand.L2Logo` / `Brand.L2MiniLogo` (the Tezos X SVGs are linked from
+  the submodule). `Network.L2Name` follows the branding; the shipped name is `L2BaseName`.
+  Windows: a change goes through `ExperimentalFeatures.Set`, whose `Changed` event makes the home
+  view rebuild the activity tabs and balances and refresh (upstream's `.id(branding)`);
+  `UserDefaults.IsTestHost` (the entry assembly is `*.Tests`) keeps tests on the default branding.
+- Remembered passwords (upstream `4d99582`): `PassphraseCache` and `PasswordCacheSettings` in
+  Core, `WalletViewModel.NeedsPassphraseFor` / `RememberedPassphraseExpiryFor`, and
+  `Sheet.PasswordField` (a field bound to a string, or around a sheet's own `PasswordBox`, which
+  it takes out of any earlier host first). Windows: passwords are forgotten when Windows suspends
+  or the session is locked, logged off or disconnected (`SystemEvents`); nothing tells the app
+  that the screens slept.
+- Domain expiry reminders (upstream `87ab8f7`, `dc756d8`, `b975fd2`, `f1b5c64`): `DomainReminders`
+  (a `TimeZoneInfo` where upstream takes a `Calendar`) and `DomainReminderService` (due, shown
+  ids, the alert's wording) in Core; `ExpiringDomainsNotice` on the dashboard. The home view
+  checks at launch and every 24 hours (not in `--preview`) and queues the alert with its other
+  dialogs (`Services/DomainReminderAlerts.cs`). Settings' "Show a test reminder" queues it too,
+  so it shows once Settings is closed (one ContentDialog at a time).
 
 - Scan QR code (upstream `dc185a1`): `QRPayload` (the address case is `AddressContent`) and
   `ImportPrefill` in Core, `DAppPairingLink.CodeFromScanned`, the view model's scan section
@@ -468,7 +500,7 @@ Windows-specific porting notes:
 - Getting Started (upstream `39a7ad9`, `0ec0a21`, `d60540a`, `652dad1`): `Markua` in Core (`Html`
   takes the pictures' Content-Security-Policy source, `file:` upstream) and `GettingStartedWindow`
   in the app, opened from "Getting Started" at the end of the burger menu beside "Signet Website"
-  (Windows has no Help menu). The chapter and `manuscript/resources/110` are linked into the
+  (Windows has no Help menu). The chapter and `manuscript/resources/110` and `120` are linked into the
   app's `Book` folder by `Signet.App.csproj`, never copied; re-pinning the submodule updates them.
   The page is WebView2 with JavaScript off; the chapter and its pictures are served under
   `https://signet-book.example/` through `WebResourceRequested`, every other link goes to the
