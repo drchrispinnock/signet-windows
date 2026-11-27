@@ -8,7 +8,11 @@ using Signet.Models;
 
 namespace Signet.App.Views;
 
-/// <summary>Key balances: tez first, Etherlink second, then any other tokens.</summary>
+/// <summary>
+/// Key balances: tez first, Etherlink second, then any other tokens. With the experimental
+/// "Consolidated balances" on, tez, Etherlink and Shielded are one tez row that expands into
+/// its parts (<c>AssetBalance.Consolidated</c>).
+/// </summary>
 public sealed partial class AssetListView : UserControl
 {
     private readonly StackPanel list = new() { Spacing = 12 };
@@ -23,7 +27,7 @@ public sealed partial class AssetListView : UserControl
         set
         {
             list.Children.Clear();
-            foreach (var asset in value) list.Children.Add(new AssetRowView(asset));
+            foreach (var asset in ConsolidatedBalances.IsOn() ? AssetBalance.Consolidated(value) : value) list.Children.Add(new AssetRowView(asset));
         }
     }
 }
@@ -84,7 +88,8 @@ public sealed partial class AssetRowView : UserControl
                 detail.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 detail.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 detail.Children.Add(new TextBlock { Text = line.Label, Foreground = secondary });
-                var value = new TextBlock { Text = AssetBalance.Format(line.Amount, asset.Symbol) };
+                var value = new TextBlock { Text = line.Unavailable is null ? AssetBalance.Format(line.Amount, asset.Symbol) : "unavailable" };
+                if (line.Unavailable is { } why) { value.Foreground = secondary; ToolTipService.SetToolTip(value, why); }
                 Grid.SetColumn(value, 1);
                 detail.Children.Add(value);
                 details.Children.Add(detail);

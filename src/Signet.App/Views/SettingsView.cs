@@ -164,6 +164,20 @@ public sealed partial class SettingsView : Sheet
         Describe(current);
         Form.Children.Add(branding);
         Form.Children.Add(note);
+
+        var consolidates = new ToggleSwitch { Header = "Consolidated balances", IsOn = ConsolidatedBalances.IsOn() };
+        var consolidatedNote = Note("");
+        void DescribeConsolidated() => consolidatedNote.Text = consolidates.IsOn
+            ? $"The dashboard shows one tez balance: everything the account holds on Tezos, on {Brand.L2} and shielded. Expand it to see spendable, staked, {Brand.L2} and shielded separately."
+            : $"Tez, {Brand.L2} and shielded balances each have their own row.";
+        consolidates.Toggled += (_, _) =>
+        {
+            ExperimentalFeatures.Set(ConsolidatedBalances.Key, consolidates.IsOn);
+            DescribeConsolidated();
+        };
+        DescribeConsolidated();
+        Form.Children.Add(consolidates);
+        Form.Children.Add(consolidatedNote);
     }
 
     // ---- Developer (upstream's developerSection) ----------------------------------------------------

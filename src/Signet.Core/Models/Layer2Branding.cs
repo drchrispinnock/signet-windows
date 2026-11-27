@@ -55,6 +55,17 @@ public static class Layer2BrandingExtensions
 }
 
 /// <summary>
+/// Experimental (Settings › Experimental Features): show tez, Layer 2 and Shielded as one
+/// tez balance that expands into its parts. Off by default; kept in UserDefaults.
+/// </summary>
+public static class ConsolidatedBalances
+{
+    public const string Key = "consolidatedBalances";
+
+    public static bool IsOn(UserDefaults? defaults = null) => (defaults ?? UserDefaults.Standard).Bool(Key);
+}
+
+/// <summary>
 /// Windows: a change to an experimental setting is announced here, so the dashboard redraws
 /// (upstream's <c>@AppStorage</c> and <c>.id(branding)</c> on <c>WalletHomeView</c>).
 /// </summary>

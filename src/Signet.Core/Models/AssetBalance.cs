@@ -15,7 +15,8 @@ public sealed record AssetBalance(string Id, AssetBalance.AssetKind Kind, string
     }
 
     /// <summary>One line of a balance breakdown, e.g. "Staked 21,315.69 tz".</summary>
-    public sealed record Detail(string Id, string Label, decimal Amount);
+    /// <param name="Unavailable">Why the amount could not be read; the line shows "unavailable" instead of a figure.</param>
+    public sealed record Detail(string Id, string Label, decimal Amount, string? Unavailable = null);
 
     // Amount: in whole units (already divided by the token's decimals). For tez this is the full balance.
 
@@ -51,6 +52,29 @@ public sealed record AssetBalance(string Id, AssetBalance.AssetKind Kind, string
         other is not null && Id == other.Id && Layer == other.Layer && Kind == other.Kind && Name == other.Name && Symbol == other.Symbol && Amount == other.Amount &&
         Standard == other.Standard && Unavailable == other.Unavailable && Details.SequenceEqual(other.Details) && IconURLs.SequenceEqual(other.IconURLs);
     public override int GetHashCode() => HashCode.Combine(Id, Kind, Amount);
+
+    /// <summary>
+    /// Experimental "Consolidated balances": the tez, Layer 2 and Shielded rows become one tez
+    /// row whose amount is everything the account holds in tez, and whose breakdown is the tez
+    /// lines (spendable, staked, unstaking) followed by one line per other row. A row that could
+    /// not be read adds nothing to the total and its line says so. Token rows are left as they
+    /// are; without a tez row (an account not on chain) nothing is folded.
+    /// </summary>
+    public static IReadOnlyList<AssetBalance> Consolidated(IReadOnlyList<AssetBalance> assets)
+    {
+        if (assets.FirstOrDefault(a => a.Kind is AssetKind.Tez) is not { Unavailable: null } tez) return assets;
+        var folded = assets.Where(a => a.Kind is AssetKind.Etherlink or AssetKind.Shielded).ToList();
+        if (folded.Count == 0) return assets;
+        var details = tez.Details.Count == 0 ? [new Detail("spendable", "Spendable", tez.Amount)] : tez.Details.ToList();
+        var total = tez.Amount;
+        foreach (var row in folded)
+        {
+            details.Add(new Detail(row.Id, row.Name, row.Unavailable is null ? row.Amount : 0, row.Unavailable));
+            if (row.Unavailable is null) total += row.Amount;
+        }
+        var merged = new AssetBalance(tez.Id, new AssetKind.Tez(), tez.Name, tez.Symbol, total) { Details = details, Layer = tez.Layer };
+        return [merged, .. assets.Where(a => a.Kind is not (AssetKind.Tez or AssetKind.Etherlink or AssetKind.Shielded))];
+    }
 
     /// <summary>The Shielded row before the TzEL wallet exists: always 0 tz.</summary>
     public static readonly AssetBalance ShieldedPlaceholder = new("shielded", new AssetKind.Shielded(), "Shielded", "tz", 0);
