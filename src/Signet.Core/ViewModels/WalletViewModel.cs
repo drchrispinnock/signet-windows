@@ -1533,6 +1533,9 @@ public sealed partial class WalletViewModel : ObservableObject
         if (SelectedWallet is not { } wallet || Layer2Chain is not { } chain) throw new ChainError.NoEtherlinkNode();
         if (limits is null) throw new WalletError.NotEstimated();
         if (!wallet.Address.IsUsableOnEtherlink) throw new SendViewModel.SendError.NoSecretKey();
+        // Never link on a kernel older than Etherlink 8.0: it would make the old alias, which
+        // stops being the account's at the upgrade.
+        if (await chain.EtherlinkAliasStatusFor(wallet.Address) is EtherlinkAliasStatus.AwaitingUpgrade) throw new ChainError.EtherlinkAliasNotUpgraded();
         var signer = SigningKeyFor(wallet, passphrase) ?? throw new SendViewModel.SendError.NoSecretKey();
         var sent = await chain.SendEtherlinkLink(wallet, signer, limits);
         int level;

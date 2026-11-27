@@ -206,7 +206,10 @@ public sealed class TaquitoChainService(Network? network = null, TaquitoBridge? 
         return AliasStatus(reply.Body, address);
     }
 
-    /// <summary>Pure parser for the view's reply; the address it names must be the one we derive.</summary>
+    /// <summary>
+    /// Pure parser for the view's reply; the address it names must be the one we derive, or
+    /// the one from before Etherlink 8.0 (<c>AwaitingUpgrade</c>: the network has not upgraded yet).
+    /// </summary>
     public static EtherlinkAliasStatus AliasStatus(byte[] data, Address address)
     {
         string? kind = null, named = null;
@@ -223,6 +226,8 @@ public sealed class TaquitoChainService(Network? network = null, TaquitoBridge? 
         catch (JsonException) { }
         if (kind is null || named is null) throw new FormatException("The alias view's reply could not be parsed.");
         var expected = EtherlinkAlias.AddressFor(address);
+        if (named.ToLowerInvariant() != expected && named.ToLowerInvariant() == EtherlinkAlias.LegacyAddressFor(address) && kind is "0" or "1")
+            return new EtherlinkAliasStatus.AwaitingUpgrade();
         if (named.ToLowerInvariant() != expected) throw new FormatException("The alias view named another address.");
         return kind switch
         {

@@ -270,15 +270,28 @@ public class EtherlinkLiveTests
         Assert.Equal(new ChainError.WrongChain(Network.Mainnet.ExpectedL2ChainID!, Network.Shadownet.ExpectedL2ChainID!), error);
     }
 
+    /// <summary>Previewnet runs Etherlink 8.0: its gateway answers the new derivation for every scheme.</summary>
+    [Fact, Trait(Category.Name, Category.Network)]
+    public async Task PreviewnetAnswersTheEtherlink8Alias()
+    {
+        var layer2 = new TaquitoChainService(Network.ShadownetPreviewnet.Layer2!);
+        foreach (var tz in new[] { "tz1aAdmy1MiGhnRkw8RWS6xbUpTuSRh3ZB4y", "tz2BFTyPeYRzxd5aiBchbXN3WCZhx7BqbMBq", "tz3WXYtyDUNL91qfiCJtVUX746QpNv5i5ve5" })
+        {
+            var status = await layer2.EtherlinkAliasStatusFor(new Address(tz));
+            Assert.Equal(EtherlinkAlias.AddressFor(new Address(tz)), status.EvmAddress);
+        }
+    }
+
     /// <summary>
     /// A fresh account is only derived on Etherlink until it links itself; after the gateway
     /// no-op the view records it. The account needs tez on Etherlink first (bridge deposit).
+    /// Run on Previewnet, which has Etherlink 8.0 (layer 1 is Shadownet's).
     /// </summary>
     [Fact, Trait(Category.Name, Category.Network)]
     public async Task LinksAFreshAccountToItsEtherlinkAlias()
     {
-        var layer1 = new TaquitoChainService(Network.Shadownet.L2On());
-        var layer2 = new TaquitoChainService(Network.Shadownet.L2On().Layer2!);
+        var layer1 = new TaquitoChainService(Network.ShadownetPreviewnet);
+        var layer2 = new TaquitoChainService(Network.ShadownetPreviewnet.Layer2!);
         var (wallet, material) = await EtherlinkTestSupport.FundedShadownetTz1("link-test", layer1);
         var signer = new SigningKey.Secret(material.SecretKey, null, wallet.Address);
         var alias = EtherlinkAlias.AddressFor(wallet.Address);
@@ -344,15 +357,42 @@ public class EtherlinkAliasTests
     public void ViewRepliesAreParsedAndCheckedAgainstTheDerivedAddress()
     {
         var me = new Address("tz1VSVEv2mCtMYczcTDyeVg4DRUvy57ENN8E");
-        const string alias = "0x68767b38768e554a31735268b2d356d5cc75d96c";
+        const string alias = "0xfc6caaaee1482a2243dcbebfeccaa10e495d985a";     // Etherlink 8.0
+        const string legacy = "0x68767b38768e554a31735268b2d356d5cc75d96c";    // before 8.0
         static byte[] Reply(string kind, string named) =>
             Encoding.UTF8.GetBytes($$$"""{"data":{"prim":"Some","args":[{"prim":"Pair","args":[{"int":"{{{kind}}}"},{"string":"{{{named}}}"}]}]}}""");
-        // As the Shadownet gateway answered, checksum-cased.
-        Assert.Equal(new EtherlinkAliasStatus.Linked(alias), TaquitoChainService.AliasStatus(Reply("0", "0x68767b38768E554A31735268b2d356d5Cc75D96c"), me));
+        Assert.Equal(new EtherlinkAliasStatus.Linked(alias), TaquitoChainService.AliasStatus(Reply("0", "0xFC6caaAEe1482a2243DCbebfECCaa10E495D985a"), me));
         Assert.Equal(new EtherlinkAliasStatus.Unlinked(alias), TaquitoChainService.AliasStatus(Reply("1", alias), me));
+        // A node before Etherlink 8.0, as the Shadownet gateway answered (checksum-cased): no alias yet.
+        Assert.Equal(new EtherlinkAliasStatus.AwaitingUpgrade(), TaquitoChainService.AliasStatus(Reply("0", "0x68767b38768E554A31735268b2d356d5Cc75D96c"), me));
+        Assert.Equal(new EtherlinkAliasStatus.AwaitingUpgrade(), TaquitoChainService.AliasStatus(Reply("1", legacy), me));
+        Assert.ThrowsAny<Exception>(() => TaquitoChainService.AliasStatus(Reply("2", legacy), me));
         Assert.ThrowsAny<Exception>(() => TaquitoChainService.AliasStatus(Reply("0", "0x16142132dd616dd8f61b8972ae4b9fcf8a22a450"), me));
         Assert.ThrowsAny<Exception>(() => TaquitoChainService.AliasStatus(Reply("2", alias), me));
         Assert.ThrowsAny<Exception>(() => TaquitoChainService.AliasStatus(Encoding.UTF8.GetBytes("""{"data":{"prim":"None"}}"""), me));
+    }
+
+    /// <summary>
+    /// A Layer 2 node still on the old kernel: linking would make the alias that stops being the
+    /// account's at the upgrade, so it is refused before anything is signed.
+    /// </summary>
+    [Fact]
+    public async Task LinkingWaitsForEtherlink8()
+    {
+        var store = new InMemoryWalletStore();
+        store.AddWithSecretKey(WalletViewModel.SampleWallets[0], "edskSAMPLE");
+        var model = new WalletViewModel([WalletViewModel.SampleWallets[0]], new OldKernel(), walletStore: store);
+        model.SetL2Enabled(true, Network.Mainnet);
+        Assert.Equal(new EtherlinkAliasStatus.AwaitingUpgrade(), await model.EtherlinkAliasStatusForSelected());
+        await Assert.ThrowsAsync<ChainError.EtherlinkAliasNotUpgraded>(() => model.LinkToEtherlink(new OperationLimits("1", 1, 0), null));
+    }
+
+    private sealed class OldKernel : TestChainService
+    {
+        public override Task<TezBalance> TezBalanceFor(Address address) => Task.FromResult(new TezBalance(1));
+        public override Task<EtherlinkAliasStatus> EtherlinkAliasStatusFor(Address address) => Task.FromResult<EtherlinkAliasStatus>(new EtherlinkAliasStatus.AwaitingUpgrade());
+        public override Task<SentOperation> SendEtherlinkLink(Wallet wallet, SigningKey signer, OperationLimits limits) =>
+            throw new InvalidOperationException("signed on an old kernel");
     }
 
     [Fact]

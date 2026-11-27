@@ -155,12 +155,17 @@ public sealed record OutboxExecution(string Rollup, string CementedCommitment, s
 /// view reports the address as derived (1) rather than recorded (0), and tez sent to it sit at
 /// an address nobody controls.
 /// </summary>
-public abstract record EtherlinkAliasStatus(string EvmAddress)
+public abstract record EtherlinkAliasStatus(string? EvmAddress)
 {
     /// <summary>Recorded on chain: tez sent to the alias reach the account.</summary>
     public sealed record Linked(string EvmAddress) : EtherlinkAliasStatus(EvmAddress);
     /// <summary>Only derived so far: the account must link itself first.</summary>
     public sealed record Unlinked(string EvmAddress) : EtherlinkAliasStatus(EvmAddress);
+    /// <summary>
+    /// The node still answers the alias from before Etherlink 8.0 (<c>EtherlinkAlias.LegacyAddressFor</c>):
+    /// the network has not upgraded, so no alias is shown or linked until it does.
+    /// </summary>
+    public sealed record AwaitingUpgrade() : EtherlinkAliasStatus((string?)null);
 
     public bool IsLinked => this is Linked;
 }
@@ -193,6 +198,9 @@ public abstract class ChainError(string message) : Exception(message), IEquatabl
     public sealed class NoEtherlinkBridge() : ChainError("Signet knows no Etherlink bridge for this network.");
     /// <summary>Asked of a layer 1 service: alias status and linking live on the Layer 2 node.</summary>
     public sealed class NotALayer2Service() : ChainError("This needs the Layer 2 node.");
+    /// <summary>The Layer 2 node still derives EVM aliases as before Etherlink 8.0.</summary>
+    public sealed class EtherlinkAliasNotUpgraded()
+        : ChainError("This network has not upgraded to Etherlink 8.0 yet, which changes the account's address on the EVM side. Linking waits for the upgrade.");
     /// <summary>A token transfer with no tokens, a bad contract, token id or amount, or an amount of 0.</summary>
     public sealed class InvalidTokenTransfer()
         : ChainError($"Choose at least one token and a whole number of editions, up to {TokenTransferRequest.MaxTokens} tokens at once.");

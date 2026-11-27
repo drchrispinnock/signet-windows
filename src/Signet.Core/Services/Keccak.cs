@@ -84,20 +84,63 @@ public static class Keccak
 
 /// <summary>
 /// The account's address on Etherlink's EVM side, derived from its Tezos address (Tezos X
-/// "accounts and aliases"): the first 20 bytes of Keccak-256 over the base58 address string,
-/// which is what the EVM node's <c>tez_getTezosEthereumAddress</c> answers. Tez sent to it on the EVM
-/// side are forwarded to the account on the Michelson interface.
+/// "accounts and aliases"), as the EVM node's <c>tez_getTezosEthereumAddress</c> and the gateway's
+/// <c>resolveAddress</c> view answer. Tez sent to it on the EVM side are forwarded to the account on
+/// the Michelson interface.
+///
+/// <b>Etherlink 8.0 (RFC-26051, "rescue accounts v1")</b> made the alias of a tz1, tz2 or tz3
+/// account recoverable: it is the CREATE2 address, through the Safe singleton factory (at the
+/// same address on every EVM chain), of an EIP-1167 minimal proxy to the account type's
+/// rescue implementation with the 20-byte public key hash appended, so tez or tokens sent to it
+/// by mistake on another EVM chain can be recovered with the Tezos key:
+/// <c>keccak256(0xff ‖ factory ‖ salt ‖ keccak256(initcode))[12...]</c>. Other addresses (tz4, tz5,
+/// KT1) keep the first 20 bytes of Keccak-256 over the base58 address string, which was the
+/// alias of every address before 8.0 (<c>LegacyAddressFor</c>). The constants are octez.js's
+/// (<c>@tezos-x/octez.js-utils</c> <c>alias.js</c>, 25.1.0-rc.1), and the results match what Previewnet's
+/// gateway answered for tz1, tz2, tz3 and tz4 (<c>KeccakTests</c>).
 /// </summary>
 public static class EtherlinkAlias
 {
     /// <summary>
-    /// Whether Receive offers the EVM-side address and "Link to Etherlink". <b>Off:</b> Etherlink
-    /// 8.0 replaces this derivation with a new, recoverable alias (RFC-26051), so an address
-    /// shown or linked today would not be the account's address after the upgrade, and tez sent
-    /// to it could be stranded. Turn it back on only with the new derivation in place.
+    /// Whether Receive offers the EVM-side address and "Link to Etherlink". On: the derivation
+    /// below is Etherlink 8.0's, and a network still on the old kernel reports
+    /// <c>EtherlinkAliasStatus.AwaitingUpgrade</c> rather than an address, so Receive shows a note
+    /// there and linking is refused; nothing stale can be shown or linked.
     /// </summary>
-    public const bool IsOffered = false;
+    public const bool IsOffered = true;
 
-    public static string AddressFor(Address account) =>
+    /// <summary>Safe singleton factory.</summary>
+    public static readonly byte[] Factory = Convert.FromHexString("914d7fec6aac8cd542e72bca78b30650d45643d7");
+    /// <summary><c>keccak256("tezosx.rescue.v1")</c>.</summary>
+    public static readonly byte[] Salt = Convert.FromHexString("9b8bb449a3d23b110d8c46424ba9b40748ac28bc7b99b7422a272950e17bb1d8");
+    /// <summary>Refuses to deploy where the guard address has code (Etherlink itself), then copies out the runtime.</summary>
+    public static readonly byte[] ClonePrefix = Convert.FromHexString("733822d2fe3dce6ce4f4c7f274e2415fa3fae66c3e3b15601e57600080fd5b604180602a6000396000f3");
+    public static readonly byte[] CloneRuntimeHead = Convert.FromHexString("363d3d373d3d3d363d73");
+    public static readonly byte[] CloneRuntimeTail = Convert.FromHexString("5af43d82803e903d91602b57fd5bf3");
+
+    /// <summary>The rescue implementation for each account type.</summary>
+    public static byte[]? ImplementationFor(AddressScheme scheme) => scheme switch
+    {
+        AddressScheme.Tz1 => Convert.FromHexString("fee60e905d91905df9cd6bf8153976e9d77d5051"),
+        AddressScheme.Tz2 => Convert.FromHexString("47c81e55f51344d80a8e85c2add86257b51ea3d2"),
+        AddressScheme.Tz3 => Convert.FromHexString("894b62c61b208184b80fd72803811ba35d818112"),
+        _ => null,
+    };
+
+    /// <summary>The alias as Etherlink 8.0 derives it, lowercase <c>0x</c> hex.</summary>
+    public static string AddressFor(Address account)
+    {
+        if (account.Scheme is not { } scheme || ImplementationFor(scheme) is not { } implementation ||
+            Base58.CheckDecode(account.Value) is not { Length: 23 } decoded) return LegacyAddressFor(account);
+        byte[] initcode = [.. ClonePrefix, .. CloneRuntimeHead, .. implementation, .. CloneRuntimeTail, .. decoded[^20..]];
+        byte[] preimage = [0xff, .. Factory, .. Salt, .. Keccak.Hash256(initcode)];
+        return "0x" + Convert.ToHexStringLower(Keccak.Hash256(preimage)[^20..]);
+    }
+
+    /// <summary>
+    /// The alias before Etherlink 8.0 (and still for tz4, tz5 and KT1): the first 20 bytes of
+    /// Keccak-256 over the base58 address. Kept to recognise a node that has not upgraded.
+    /// </summary>
+    public static string LegacyAddressFor(Address account) =>
         "0x" + Convert.ToHexStringLower(Keccak.Hash256(Encoding.UTF8.GetBytes(account.Value))[..20]);
 }

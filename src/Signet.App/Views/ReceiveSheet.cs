@@ -11,8 +11,8 @@ namespace Signet.App.Views;
 
 /// <summary>
 /// Shows the selected wallet's address as a QR code and text so someone can send tez to it.
-/// <b>The Etherlink side described below is switched off</b> (<c>EtherlinkAlias.IsOffered</c>): the
-/// alias derivation changes in Etherlink 8.0, so the sheet shows the Tezos address only.
+/// The Etherlink side uses Etherlink 8.0's alias (<c>EtherlinkAlias</c>); a network still on the old
+/// kernel shows a note instead of an address (<c>EtherlinkAliasStatus.AwaitingUpgrade</c>).
 /// With Layer 2 on, the logo at the top left has a drop-down beside it (<c>ChainSidePicker</c>) that
 /// switches to the account's address on Etherlink's EVM side (<c>EtherlinkAlias</c>). That address
 /// is only shown once it exists on chain (<c>EtherlinkAliasStatus.Linked</c>): until the account has
@@ -41,6 +41,8 @@ public sealed partial class ReceiveSheet : Sheet
         /// </summary>
         public sealed record Unlinked(decimal? Fee, string? Problem, bool Unfunded = false) : AliasState;
         public sealed record Linking : AliasState;
+        /// <summary>The network still runs a kernel older than Etherlink 8.0, whose alias is not the account's for long.</summary>
+        public sealed record AwaitingUpgrade : AliasState;
         public sealed record Failed(string Message) : AliasState;
     }
 
@@ -141,6 +143,12 @@ public sealed partial class ReceiveSheet : Sheet
                 stack.Children.Add(new ProgressRing { Width = 20, Height = 20, IsActive = true });
                 stack.Children.Add(Centered(wallet.KeyKind == KeyKind.Ledger ? "Confirm the link on your Ledger…" : "Linking to Etherlink…"));
                 break;
+            case AliasState.AwaitingUpgrade:
+                stack.Children.Add(Centered("This account's address on Etherlink's EVM side is not available until this network upgrades to Etherlink 8.0, which changes how that address is made. Until then, receive on Etherlink with the account's Tezos address."));
+                var recheck = MakeButton("Check again", async () => await CheckAlias(generation));
+                recheck.HorizontalAlignment = HorizontalAlignment.Center;
+                stack.Children.Add(recheck);
+                break;
             case AliasState.Failed failed:
                 stack.Children.Add(new TextBlock { Text = failed.Message, Style = (Style)Application.Current.Resources["ErrorText"], TextAlignment = TextAlignment.Center });
                 var retry = MakeButton("Try again", async () => await CheckAlias(generation));
@@ -210,9 +218,14 @@ public sealed partial class ReceiveSheet : Sheet
                 Publish(mine, new AliasState.Failed("Layer 2 is off for this network."));
                 return;
             }
-            if (status is EtherlinkAliasStatus.Linked linked)
+            if (status is EtherlinkAliasStatus.Linked { EvmAddress: { } evm })
             {
-                Publish(mine, new AliasState.Linked(linked.EvmAddress));
+                Publish(mine, new AliasState.Linked(evm));
+                return;
+            }
+            if (status is EtherlinkAliasStatus.AwaitingUpgrade)
+            {
+                Publish(mine, new AliasState.AwaitingUpgrade());
                 return;
             }
             if (!wallet.KeyKind.CanSign())
