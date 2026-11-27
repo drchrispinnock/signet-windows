@@ -98,6 +98,7 @@ public sealed partial class SettingsView : Sheet
         }
 
         PasswordsSection();
+        NotificationsSection();
         NftSection();
         UpdatesSection();
         ExperimentalSection();
@@ -154,6 +155,46 @@ public sealed partial class SettingsView : Sheet
         Form.Children.Add(row);
         Form.Children.Add(note);
         Form.Children.Add(MakeButton("Forget remembered passwords", model.ForgetRememberedPassphrases));
+    }
+
+    // ---- Notifications (upstream's notificationsSection) ---------------------------------------------
+
+    private void NotificationsSection()
+    {
+        Form.Children.Add(new SectionHeader("Notifications"));
+        var reminders = new ToggleSwitch { Header = "Remind me before my Tezos Domains names expire", IsOn = DomainReminderSettings.IsOn() };
+        var note = Note("");
+        var testNote = new TextBlock { Style = (Style)Application.Current.Resources["SecondaryText"], VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        var test = MakeButton("Show a test reminder", async () =>
+        {
+            testNote.Text = "Looking up your names…";
+            if (await model.OwnedDomainNamesForReminders() is not { } names) { testNote.Text = "Tezos Domains could not be read."; return; }
+            if (names.Count == 0) { testNote.Text = "None of your accounts owns a Tezos Domains name."; return; }
+            if (DomainReminderService.TestReminder(names) is null) { testNote.Text = "None of your names is still current."; return; }
+            DomainReminderAlerts.RequestTest(names);
+            // Windows: one dialog at a time, so the alert comes up once Settings is closed.
+            testNote.Text = "The test reminder appears when you close Settings.";
+        });
+        var testRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        testRow.Children.Add(test);
+        testRow.Children.Add(testNote);
+        void Describe()
+        {
+            note.Text = reminders.IsOn
+                ? "Signet reminds you 2 months, 1 month, 2 weeks and 1 week before a name one of your accounts owns expires, then every day for the last week. It checks when it starts and once a day while it runs: a reminder that is due appears as an alert, with Renew to open the name on Tezos Domains, and the name stays on the dashboard until it is renewed. Nothing reaches you while Signet is closed."
+                : "No reminders about Tezos Domains names.";
+            testRow.Visibility = reminders.IsOn && !App.IsPreview ? Visibility.Visible : Visibility.Collapsed;
+        }
+        reminders.Toggled += (_, _) =>
+        {
+            UserDefaults.Standard.Set(DomainReminderSettings.Key, reminders.IsOn);
+            Describe();
+            DomainReminderAlerts.RequestCheck();
+        };
+        Describe();
+        Form.Children.Add(reminders);
+        Form.Children.Add(note);
+        Form.Children.Add(testRow);
     }
 
     // ---- NFTs (upstream's nftSection) ----------------------------------------------------------------

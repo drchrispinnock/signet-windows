@@ -17,10 +17,14 @@ public partial class App : Application
     /// <summary>Started with <c>--preview</c>: mock chain and in-memory accounts (<c>MakePreviewModel</c>).</summary>
     private readonly bool preview;
 
+    /// <summary>The preview window: no domain expiry reminders (they read the user's real accounts' names).</summary>
+    public static bool IsPreview { get; private set; }
+
     public App(Uri? launchURL = null, bool preview = false)
     {
         this.launchURL = launchURL;
         this.preview = preview;
+        IsPreview = preview;
         InitializeComponent();
         UnhandledException += (_, e) =>
         {

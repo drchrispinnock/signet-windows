@@ -38,7 +38,11 @@
                     </Button.Flyout>
                 </Button>
             </Grid>
-            <ContentPresenter x:Name="ActionsHost" Grid.Row="1" />
+            <StackPanel Grid.Row="1" Spacing="16">
+                <!-- Tezos Domains names expiring soon (domain expiry reminders); collapsed when there are none. -->
+                <ContentPresenter x:Name="NoticeHost" Visibility="Collapsed" />
+                <ContentPresenter x:Name="ActionsHost" />
+            </StackPanel>
             <StackPanel x:Name="BalancesHost" Grid.Row="2" Spacing="12" />
             <Border Grid.Row="3" Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
             <ContentPresenter x:Name="ActivityHost" Grid.Row="4" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />

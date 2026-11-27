@@ -64,6 +64,24 @@ public sealed class UserDefaults
     public void Set(string key, int value) => Store(key, JsonValue.Create(value));
     public void Set(string key, bool value) => Store(key, JsonValue.Create(value));
 
+    public void Set(string key, IEnumerable<string> value) => Store(key, new JsonArray([.. value.Select(s => (JsonNode?)JsonValue.Create(s))]));
+
+    /// <summary>The strings stored under <c>key</c>, or null when it is not an array of strings, like <c>stringArray(forKey:)</c>.</summary>
+    public IReadOnlyList<string>? StringArray(string key)
+    {
+        lock (gate)
+        {
+            if (values[key] is not JsonArray array) return null;
+            var strings = new List<string>();
+            foreach (var item in array)
+            {
+                if (item is not JsonValue v || !v.TryGetValue<string>(out var s)) return null;
+                strings.Add(s);
+            }
+            return strings;
+        }
+    }
+
     public void RemoveObject(string key) => Store(key, null);
 
     private void Store(string key, JsonNode? value)

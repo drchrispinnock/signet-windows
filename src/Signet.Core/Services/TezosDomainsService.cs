@@ -26,9 +26,18 @@ public sealed class TezosDomainsService(Uri endpoint, HttpClient? http = null)
 
     private static string? Str(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
+    /// <summary>
+    /// Whether Tezos Domains knows this kind of address at all: tz1 to tz4 and KT1. Its API
+    /// refuses anything else (a tz5 is "unable to convert to Address"), and such an account
+    /// cannot own or be pointed at by a name, so it simply has none.
+    /// </summary>
+    public static bool Supports(Address address) =>
+        address.IsContract || address.Scheme is AddressScheme.Tz1 or AddressScheme.Tz2 or AddressScheme.Tz3 or AddressScheme.Tz4;
+
     /// <summary>The published <c>.tez</c> name for <c>address</c>, or <c>null</c> when it has none.</summary>
     public async Task<string?> ReverseName(Address address)
     {
+        if (!Supports(address)) return null;
         var response = await Query("query($address: String!) { reverseRecord(address: $address) { domain { name } } }",
                                    new JsonObject { ["address"] = address.Value });
         if (response["errors"] is JsonArray { Count: > 0 } errors)
@@ -46,6 +55,7 @@ public sealed class TezosDomainsService(Uri endpoint, HttpClient? http = null)
     /// <summary>Every name <c>address</c> owns or that points at it, its reverse record first, then by name.</summary>
     public async Task<IReadOnlyList<TezosDomain>> Domains(Address address)
     {
+        if (!Supports(address)) return [];
         var items = new List<ListItem>();
         string? reverse = null, ownedAfter = null, pointingAfter = null;
         bool ownedDone = false, pointingDone = false;

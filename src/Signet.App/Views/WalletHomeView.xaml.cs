@@ -38,6 +38,17 @@ public sealed partial class WalletHomeView : UserControl
         UpdateBalances();
         Models.ExperimentalFeatures.Changed += ExperimentalChanged;
         Unloaded += (_, _) => Models.ExperimentalFeatures.Changed -= ExperimentalChanged;
+        UpdateNotice();
+        // Domain expiry reminders: at launch, then once a day while Signet runs (not in the preview window).
+        if (!App.IsPreview)
+        {
+            DomainReminderAlerts.CheckRequested += ReminderCheckRequested;
+            DomainReminderAlerts.TestRequested += ReminderTestRequested;
+            reminderTimer = DispatcherQueue.CreateTimer();
+            reminderTimer.Interval = TimeSpan.FromHours(24);
+            reminderTimer.Tick += (_, _) => _ = CheckDomainReminders();
+            Loaded += (_, _) => { reminderTimer.Start(); _ = CheckDomainReminders(); };
+        }
         Loaded += async (_, _) =>
         {
             model.NodeMonitor.Start();
@@ -60,6 +71,9 @@ public sealed partial class WalletHomeView : UserControl
             case nameof(WalletViewModel.Assets) or nameof(WalletViewModel.AccountNotOnChain) or nameof(WalletViewModel.Network):
                 UpdateBalances();
                 break;
+            case nameof(WalletViewModel.ExpiringDomains) or nameof(WalletViewModel.ExpiringDomainsDismissed):
+                UpdateNotice();
+                break;
             case nameof(WalletViewModel.ErrorMessage):
                 ErrorLine.Text = model.ErrorMessage ?? "";
                 ErrorLine.Visibility = model.ErrorMessage is null ? Visibility.Collapsed : Visibility.Visible;
@@ -78,6 +92,46 @@ public sealed partial class WalletHomeView : UserControl
     }
 
     private DAppConnectionManager dapps;
+
+    // ---- Domain expiry reminders (upstream SignetApp.checkDomainReminders and DomainReminderService) ----
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? reminderTimer;
+    /// <summary>The reminder alert waiting for the window to be free of other dialogs.</summary>
+    private PendingReminder? pendingReminder;
+    private sealed record PendingReminder(DomainReminderService.AlertContent Content, IReadOnlyList<Models.DomainReminders.Reminder> Reminders,
+                                          IReadOnlyList<DomainReminderService.OwnedName> Names, bool Test);
+
+    private void ReminderCheckRequested() => DispatcherQueue.TryEnqueue(() => _ = CheckDomainReminders());
+
+    private void ReminderTestRequested(IReadOnlyList<DomainReminderService.OwnedName> names) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (DomainReminderService.TestReminder(names) is not { } test) return;
+        pendingReminder = new PendingReminder(DomainReminderService.Alert([test.Reminder], [test.Name]), [test.Reminder], [test.Name], Test: true);
+        _ = PresentSheets();
+    });
+
+    /// <summary>
+    /// Looks up the names the user's accounts own, lists those due soon on the dashboard and
+    /// queues any reminder now due.
+    /// </summary>
+    private async Task CheckDomainReminders()
+    {
+        if (!DomainReminderSettings.IsOn()) { model.ExpiringDomains = []; return; }
+        if (await model.OwnedDomainNamesForReminders() is not { } names) return;
+        var now = DateTimeOffset.Now;
+        model.ExpiringDomains = names.Where(n => Models.DomainReminders.IsDueSoon(n.Expires, now)).OrderBy(n => n.Expires).ToList();
+        var due = DomainReminderAlerts.Service.Due(names, now);
+        if (due.Count == 0 || pendingReminder is not null) return;
+        pendingReminder = new PendingReminder(DomainReminderService.Alert(due, names), due, names, Test: false);
+        await PresentSheets();
+    }
+
+    private void UpdateNotice()
+    {
+        var show = model.ExpiringDomains.Count > 0 && !model.ExpiringDomainsDismissed;
+        NoticeHost.Content = show ? new ExpiringDomainsNotice(model) : null;
+        NoticeHost.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     /// <summary>
     /// An experimental setting changed (Layer 2 branding…): redraw the dashboard and refresh, so
@@ -258,6 +312,13 @@ public sealed partial class WalletHomeView : UserControl
         else if (model.IsPresentingUnshield && model.SelectedWallet is not null) { dialog = new UnshieldSheet(model); reset = () => model.IsPresentingUnshield = false; }
         else if (model.IsPresentingSendShielded && model.SelectedWallet is not null) { dialog = new SendShieldedSheet(model); reset = () => model.IsPresentingSendShielded = false; }
         else if (model.IsPresentingShieldedAddress && model.SelectedWallet is not null) { dialog = new ShieldedAddressSheet(model); reset = () => model.IsPresentingShieldedAddress = false; }
+        else if (pendingReminder is { } reminder)
+        {
+            dialog = DomainReminderAlerts.Dialog(reminder.Content, reminder.Test);
+            reset = () => pendingReminder = null;
+            // Marked shown once the alert is actually up, so a quit before then shows it next time.
+            if (!reminder.Test) DomainReminderAlerts.Service.MarkShown(reminder.Reminders, reminder.Names);
+        }
         else if (settingsRequested) { dialog = new SettingsView(model); reset = () => settingsRequested = false; }
         else if (updateRequested) { dialog = new UpdateSheet(); reset = () => updateRequested = false; }
         else

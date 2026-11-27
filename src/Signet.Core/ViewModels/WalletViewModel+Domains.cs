@@ -83,6 +83,37 @@ public sealed partial class WalletViewModel
         DomainList = new DomainListEntry(key, new DomainListState.Loaded(names));
     }
 
+    /// <summary>
+    /// Names the user's accounts own that expire within two months (domain expiry reminders),
+    /// soonest first; the dashboard lists them until renewed or dismissed for the session.
+    /// </summary>
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private IReadOnlyList<Services.DomainReminderService.OwnedName> expiringDomains = [];
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool expiringDomainsDismissed;
+
+    /// <summary>
+    /// The mainnet Tezos Domains names the user's accounts own, for expiry reminders: every
+    /// account and contract in the list except address book entries (other people's), whatever
+    /// network is in use. null when any account could not be read, so things stay as they are.
+    /// </summary>
+    public async Task<IReadOnlyList<Services.DomainReminderService.OwnedName>?> OwnedDomainNamesForReminders(Services.TezosDomainsService? service = null)
+    {
+        service ??= Network.Mainnet.TezosDomainsURL is { } url ? new Services.TezosDomainsService(url) : null;
+        if (service is null) return [];
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var owned = new List<Services.DomainReminderService.OwnedName>();
+        foreach (var account in Wallets.ToList())
+        {
+            if (!(account.KeyKind != KeyKind.None || account.Address.IsContract) || !seen.Add(account.Address.Value)) continue;
+            IReadOnlyList<TezosDomain> names;
+            try { names = await service.Domains(account.Address); }
+            catch (Exception) { return null; }
+            foreach (var name in names)
+                if (name.IsOwnedBy(account.Address) && name.Expires is { } expires)
+                    owned.Add(new Services.DomainReminderService.OwnedName(name.Name, expires, account.Alias));
+        }
+        return owned;
+    }
+
     public async Task ReloadDomainList()
     {
         DomainList = null;
