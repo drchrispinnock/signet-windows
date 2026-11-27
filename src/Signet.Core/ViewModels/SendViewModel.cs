@@ -183,7 +183,7 @@ public sealed partial class SendViewModel : ObservableObject
         var typed = new Address(text);
         if (typed.IsValidAccount && !Accepts(typed))
         {
-            ErrorMessage = "On Etherlink, send only to tz1, tz2 or tz3 accounts.";
+            ErrorMessage = $"On {Brand.L2}, send only to tz1, tz2 or tz3 accounts.";
         }
         else if (typed.IsValidAccount)
         {

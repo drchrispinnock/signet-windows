@@ -193,7 +193,7 @@ public sealed partial class NFTGridView : UserControl
         if (!sameLayer) return "Choose NFTs on one chain at a time";
         if (!transferable) return targets.Count == 1 ? "This token cannot be transferred" : "One of these tokens cannot be transferred";
         if (targets.Count > TokenTransferRequest.MaxTokens) return $"At most {TokenTransferRequest.MaxTokens} NFTs at once";
-        if (actions is not null && !actions.CanOperate(layer)) return layer == 2 ? "Signet cannot sign for this account on Etherlink" : "Signet cannot sign for this account";
+        if (actions is not null && !actions.CanOperate(layer)) return layer == 2 ? $"Signet cannot sign for this account on {Brand.L2}" : "Signet cannot sign for this account";
         return null;
     }
 
@@ -258,8 +258,8 @@ public sealed partial class NFTGridView : UserControl
         tile.Children.Add(square);
         var caption = new TextBlock { Text = nft.Name, FontSize = 12, Foreground = secondary, TextTrimming = TextTrimming.CharacterEllipsis };
         if (showName) tile.Children.Add(caption);
-        ToolTipService.SetToolTip(tile, (nft.IsLayer2 ? "On Etherlink\n" : "") + $"{nft.Name}\n{nft.Contract} #{nft.TokenId}");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tile, nft.Name + (nft.IsMoving ? ", video or sound" : "") + (nft.IsLayer2 ? ", on Etherlink" : ""));
+        ToolTipService.SetToolTip(tile, (nft.IsLayer2 ? $"On {Brand.L2}\n" : "") + $"{nft.Name}\n{nft.Contract} #{nft.TokenId}");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tile, nft.Name + (nft.IsMoving ? ", video or sound" : "") + (nft.IsLayer2 ? $", on {Brand.L2}" : ""));
         return (tile, frame, caption);
     }
 

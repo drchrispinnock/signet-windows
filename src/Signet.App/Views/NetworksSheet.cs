@@ -227,9 +227,9 @@ public sealed partial class NetworksSheet : Sheet
             text += " A new node is asked which chain it serves before it is used, and one on another chain is warned about.";
         if (model.IsL2Enabled(@base))
         {
-            text += " With Layer 2 on, the dashboard shows each tz1, tz2 or tz3 account's balance on Etherlink, read from the Layer 2 Michelson node";
+            text += $" With Layer 2 on, the dashboard shows each tz1, tz2 or tz3 account's balance on {Brand.L2}, read from the Layer 2 Michelson node";
             text += @base.L2DefaultRPCURL is { } l2 ? $" (default {l2.AbsoluteString()})." : " you enter here.";
-            text += $" The slow and fast governance contracts are Etherlink's kernel-upgrade votes on layer 1 ({(@base.DefaultEtherlinkGovernance.IsEmpty ? $"none shipped for {@base.Name}" : "mainnet's are shipped")}); with one set, Governance gains an Etherlink tab for bakers and their voting keys. Leave a field empty to do without that process.";
+            text += $" The slow and fast governance contracts are {Brand.L2}'s kernel-upgrade votes on layer 1 ({(@base.DefaultEtherlinkGovernance.IsEmpty ? $"none shipped for {@base.Name}" : "mainnet's are shipped")}); with one set, Governance gains an {Brand.L2} tab for bakers and their voting keys. Leave a field empty to do without that process.";
         }
         return text;
     }
@@ -247,7 +247,7 @@ public sealed partial class NetworksSheet : Sheet
     /// <summary>The warning under a node field: the node serves another chain, or could not be asked.</summary>
     private static string Warning(NodeIdentity identity, Network @base, NodeMonitor.LayerValue layer = NodeMonitor.LayerValue.One)
     {
-        var name = layer == NodeMonitor.LayerValue.Two ? $"{@base.Name}'s Etherlink" : @base.Name;
+        var name = layer == NodeMonitor.LayerValue.Two ? $"{@base.Name}'s {Brand.L2}" : @base.Name;
         return identity switch
         {
             NodeIdentity.Mismatch m => $"This node serves chain {m.Found}, not {name} ({m.Expected}). Signet would show it in red and refuse to sign through it.",

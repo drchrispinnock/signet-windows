@@ -27,6 +27,14 @@ public sealed class UserDefaults
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { values = []; }
     }
 
+    /// <summary>
+    /// Whether this process is the unit-test host (upstream <c>SignetApp.isTestHost</c>): it shares the
+    /// app's <c>Standard</c> preferences, so settings that would change what tests expect (the Layer 2
+    /// branding) ignore them under it.
+    /// </summary>
+    public static bool IsTestHost { get; } =
+        System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name?.EndsWith(".Tests", StringComparison.Ordinal) == true;
+
     /// <summary>A throwaway store in the temp folder, for tests.</summary>
     public static UserDefaults Temporary() =>
         new(Path.Combine(Path.GetTempPath(), $"signet-defaults-{Guid.NewGuid():N}.json"));

@@ -306,9 +306,9 @@ public sealed partial class WalletViewModel : ObservableObject
     public string? LayerEmptyText(string noun)
     {
         if (!FiltersLayers) return null;
-        if (ShownLayers.Count == 0) return $"Select Tezos or Etherlink to show {noun}.";
+        if (ShownLayers.Count == 0) return $"Select Tezos or {Brand.L2} to show {noun}.";
         if (ShownLayers.Count == 1 && ShownLayers.Contains(1)) return $"No {noun} on Tezos in this account.";
-        if (ShownLayers.Count == 1 && ShownLayers.Contains(2)) return $"No {noun} on Etherlink in this account.";
+        if (ShownLayers.Count == 1 && ShownLayers.Contains(2)) return $"No {noun} on {Brand.L2} in this account.";
         return null;
     }
 

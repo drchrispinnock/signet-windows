@@ -31,7 +31,7 @@ public sealed record Network
                    bool shieldedAvailable = false, ShieldedConfig? shielded = null)
     {
         Name = name;
-        L2Name = l2Name;
+        L2BaseName = l2Name;
         L2Chain = l2Chain;
         L2EnabledByDefault = l2EnabledByDefault;
         ShieldedAvailable = shieldedAvailable;
@@ -112,8 +112,14 @@ public sealed record Network
     /// Layer 2 (Shadownet (Previewnet)). Saved state records only a choice that differs.
     /// </summary>
     public bool L2EnabledByDefault { get; }
-    /// <summary>What the Layer 2 is called on screen: "Etherlink", or "Previewnet" for Tezos X Previewnet.</summary>
-    public string L2Name { get; init; }
+    /// <summary>
+    /// What the Layer 2 is called on screen: the shipped name, except that Etherlink follows
+    /// the Layer 2 branding setting (<c>Brand.L2</c>); a rollup with a name of its own (Previewnet) keeps it.
+    /// </summary>
+    public string L2Name => L2NameFor(Layer2BrandingExtensions.Current());
+    public string L2NameFor(Layer2Branding branding) => L2BaseName == "Etherlink" ? branding.Name() : L2BaseName;
+    /// <summary>"Etherlink", or "Previewnet" for Tezos X Previewnet: the name the network ships with.</summary>
+    public string L2BaseName { get; init; }
     /// <summary>
     /// The <c>Chain</c> of <c>Layer2</c>; <c>etherlink-&lt;chain&gt;</c> unless the rollup has a name of its own,
     /// so two rollups on one layer 1 are never taken for the same chain.
@@ -202,7 +208,7 @@ public sealed record Network
     /// </summary>
     public Network? Layer2 => HasL2 && L2RPCURL is { } node
         ? new Network($"{Name} · {L2Name}", L2Chain ?? $"etherlink-{Chain}", node, tezosDomainsURL: null, tzktURL: L2TzKTURL,
-                      explorerURL: L2ExplorerURL, expectedChainID: ExpectedL2ChainID) { LayerNumber = 2, DappType = L2DAppType, L2Name = L2Name }
+                      explorerURL: L2ExplorerURL, expectedChainID: ExpectedL2ChainID) { LayerNumber = 2, DappType = L2DAppType, L2BaseName = L2BaseName }
         : null;
 
     /// <summary>1 for a Tezos network, 2 for its <c>Layer2</c> counterpart.</summary>

@@ -51,6 +51,9 @@ public sealed partial class ActivityTabsView : UserControl
         grid.Children.Add(body);
         Content = grid;
         model.PropertyChanged += Changed;
+        // Replaced when an experimental setting redraws the dashboard: let go of the model then.
+        Unloaded += (_, _) => model.PropertyChanged -= Changed;
+        Loaded += (_, _) => { model.PropertyChanged -= Changed; model.PropertyChanged += Changed; };
         Update();
     }
 
@@ -251,7 +254,7 @@ public sealed partial class ActivityTabsView : UserControl
 
         // The explorer the token's contract is on: Etherlink's for a layer 2 token.
         var explorer = token.IsLayer2 ? model.Network.Layer2 : model.Network;
-        ToolTipService.SetToolTip(row, (token.IsLayer2 ? "On Etherlink\n" : "") + (contract is null ? token.Name : $"{token.Name}\n{contract}"));
+        ToolTipService.SetToolTip(row, (token.IsLayer2 ? $"On {Brand.L2}\n" : "") + (contract is null ? token.Name : $"{token.Name}\n{contract}"));
         if (contract is not null)
         {
             var menu = new MenuFlyout();
@@ -284,9 +287,9 @@ public sealed partial class ActivityTabsView : UserControl
     /// </summary>
     internal static Image EtherlinkMark(double size = 14)
     {
-        var mark = ChainSideExtensions.SmallLogo("Assets/EtherlinkLogo.svg", size);
+        var mark = ChainSideExtensions.SmallLogo($"Assets/{Brand.L2Logo}.svg", size);
         mark.VerticalAlignment = VerticalAlignment.Center;
-        ToolTipService.SetToolTip(mark, "On Etherlink");
+        ToolTipService.SetToolTip(mark, $"On {Brand.L2}");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(mark, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         return mark;
     }
@@ -307,7 +310,7 @@ public sealed partial class LayerToggles : UserControl
     {
         this.model = model;
         tezos = Toggle(1, "Assets/TezosToken.svg", "Tezos");
-        etherlink = Toggle(2, "Assets/EtherlinkLogo.svg", "Etherlink");
+        etherlink = Toggle(2, $"Assets/{Brand.L2Logo}.svg", Brand.L2);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         row.Children.Add(tezos);
         row.Children.Add(etherlink);
@@ -526,7 +529,7 @@ public sealed partial class TransactionRowView : UserControl
         get
         {
             var lines = new List<string> { transaction.Hash, $"Block {transaction.Level.ToString("N0", CultureInfo.CurrentCulture)}", transaction.Timestamp.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) };
-            if (transaction.IsLayer2) lines.Insert(0, "On Etherlink");
+            if (transaction.IsLayer2) lines.Insert(0, $"On {Brand.L2}");
             if (transaction.Counterparty is { } address) lines.Add(address.Value);
             if (ExplorerNetwork?.ExplorerURLForOperation(transaction.Hash) is not null) lines.Add("Click to view in the explorer");
             return string.Join("\n", lines);

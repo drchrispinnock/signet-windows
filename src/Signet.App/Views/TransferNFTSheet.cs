@@ -89,7 +89,7 @@ public sealed partial class TransferNFTSheet : Sheet
     private bool NeedsPassphrase => Wallet?.KeyKind == KeyKind.Encrypted;
     private bool SignsOnLedger => Wallet?.KeyKind == KeyKind.Ledger;
     private string TitleText =>
-        (IsBurn ? "Burn " : "Transfer ") + (operation.Nfts.Count == 1 ? "NFT" : $"{operation.Nfts.Count} NFTs") + (operation.Layer == 2 ? " on Etherlink" : "");
+        (IsBurn ? "Burn " : "Transfer ") + (operation.Nfts.Count == 1 ? "NFT" : $"{operation.Nfts.Count} NFTs") + (operation.Layer == 2 ? $" on {Brand.L2}" : "");
 
     /// <summary>The request as composed, once it is complete and sound.</summary>
     private TokenTransferRequest? Request
@@ -186,7 +186,7 @@ public sealed partial class TransferNFTSheet : Sheet
         }
         if (!model.CanTransferTokens(operation.Layer))
             compose.Children.Add(Caution(operation.Layer == 2
-                ? "Transfers on Etherlink need Layer 2 on and a tz1, tz2 or tz3 account Signet can sign for."
+                ? $"Transfers on {Brand.L2} need Layer 2 on and a tz1, tz2 or tz3 account Signet can sign for."
                 : "Signet cannot sign for this account."));
     }
 

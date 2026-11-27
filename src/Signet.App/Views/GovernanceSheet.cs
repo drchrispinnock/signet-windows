@@ -166,7 +166,7 @@ public sealed partial class GovernanceSheet : Sheet
     {
         if (model.DelegateInfo?.IsBaker != true)
         {
-            Form.Children.Add(Label("Tezos protocol voting is for bakers. This account is not a baker, so it can only vote on Etherlink.", ""));
+            Form.Children.Add(Label($"Tezos protocol voting is for bakers. This account is not a baker, so it can only vote on {Brand.L2}.", ""));
             return;
         }
         if (loadError is not null)

@@ -95,7 +95,7 @@ public sealed partial class ReceiveSheet : Sheet
         if (side == ChainSide.Tezos)
             foreach (var domain in domains) names.Children.Add(new TextBlock { Text = domain, Foreground = Secondary, HorizontalAlignment = HorizontalAlignment.Center });
         else
-            names.Children.Add(new TextBlock { Text = "on Etherlink", Foreground = Secondary, HorizontalAlignment = HorizontalAlignment.Center });
+            names.Children.Add(new TextBlock { Text = $"on {Brand.L2}", Foreground = Secondary, HorizontalAlignment = HorizontalAlignment.Center });
         Form.Children.Add(names);
 
         if (Address is { } address) AddAddressViews(address);
@@ -126,7 +126,7 @@ public sealed partial class ReceiveSheet : Sheet
         });
         Form.Children.Add(Centered(side == ChainSide.Tezos
             ? $"Only send tez and Tezos tokens to this address{(domains.Count == 0 ? "." : $", or to {domains[0]}.")}"
-            : "This account's address on Etherlink's EVM side. Tez sent to it on Etherlink are forwarded to this account; its own address on Etherlink's Michelson side is the Tezos one."));
+            : $"This account's address on {Brand.L2}'s EVM side. Tez sent to it on {Brand.L2} are forwarded to this account; its own address on {Brand.L2}'s Michelson side is the Tezos one."));
     }
 
     /// <summary>The Etherlink side before the alias exists: what is going on, and the way to link.</summary>
@@ -137,14 +137,14 @@ public sealed partial class ReceiveSheet : Sheet
         {
             case AliasState.Checking:
                 stack.Children.Add(new ProgressRing { Width = 20, Height = 20, IsActive = true });
-                stack.Children.Add(Centered("Checking whether this account is known on Etherlink…"));
+                stack.Children.Add(Centered($"Checking whether this account is known on {Brand.L2}…"));
                 break;
             case AliasState.Linking:
                 stack.Children.Add(new ProgressRing { Width = 20, Height = 20, IsActive = true });
-                stack.Children.Add(Centered(wallet.KeyKind == KeyKind.Ledger ? "Confirm the link on your Ledger…" : "Linking to Etherlink…"));
+                stack.Children.Add(Centered(wallet.KeyKind == KeyKind.Ledger ? "Confirm the link on your Ledger…" : $"Linking to {Brand.L2}…"));
                 break;
             case AliasState.AwaitingUpgrade:
-                stack.Children.Add(Centered("This account's address on Etherlink's EVM side is not available until this network upgrades to Etherlink 8.0, which changes how that address is made. Until then, receive on Etherlink with the account's Tezos address."));
+                stack.Children.Add(Centered($"This account's address on {Brand.L2}'s EVM side is not available until this network upgrades to {Brand.L2} 8.0, which changes how that address is made. Until then, receive on {Brand.L2} with the account's Tezos address."));
                 var recheck = MakeButton("Check again", async () => await CheckAlias(generation));
                 recheck.HorizontalAlignment = HorizontalAlignment.Center;
                 stack.Children.Add(recheck);
@@ -156,20 +156,20 @@ public sealed partial class ReceiveSheet : Sheet
                 stack.Children.Add(retry);
                 break;
             case AliasState.Unlinked unlinked:
-                stack.Children.Add(Centered("This account has no address on Etherlink's EVM side yet. Etherlink creates one the first time the account calls across from its Tezos side; tez sent there before that would be stuck at an address nobody controls."));
+                stack.Children.Add(Centered($"This account has no address on {Brand.L2}'s EVM side yet. {Brand.L2} creates one the first time the account calls across from its Tezos side; tez sent there before that would be stuck at an address nobody controls."));
                 if (unlinked.Unfunded)
                 {
-                    stack.Children.Add(Centered("Linking sends a small no-op call from this account on Etherlink, paid there, and this account holds no tez on Etherlink yet. Use Bridge… in the menu to move a little across, then come back here."));
+                    stack.Children.Add(Centered($"Linking sends a small no-op call from this account on {Brand.L2}, paid there, and this account holds no tez on {Brand.L2} yet. Use Bridge… in the menu to move a little across, then come back here."));
                     var again = MakeButton("Check again", async () => await CheckAlias(generation));
                     again.HorizontalAlignment = HorizontalAlignment.Center;
                     stack.Children.Add(again);
                 }
                 else if (wallet.KeyKind.CanSign())
                 {
-                    stack.Children.Add(Centered("Linking sends a small no-op call from this account on Etherlink. It needs a little tez there to pay the fee (use Bridge… first)."));
+                    stack.Children.Add(Centered($"Linking sends a small no-op call from this account on {Brand.L2}. It needs a little tez there to pay the fee (use Bridge… first)."));
                     var link = new Button
                     {
-                        Content = unlinked.Fee is { } fee ? $"Link to Etherlink (fee {AssetBalance.Format(fee, "tz")})" : "Link to Etherlink",
+                        Content = unlinked.Fee is { } fee ? $"Link to {Brand.L2} (fee {AssetBalance.Format(fee, "tz")})" : $"Link to {Brand.L2}",
                         Style = (Style)Application.Current.Resources["AccentButtonStyle"], HorizontalAlignment = HorizontalAlignment.Center,
                         IsEnabled = unlinked.Fee is not null && !(NeedsPassphrase && passphrase.Length == 0),
                     };

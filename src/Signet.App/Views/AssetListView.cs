@@ -111,7 +111,7 @@ public sealed partial class AssetRowView : UserControl
     private FrameworkElement Icon() => asset.Kind switch
     {
         AssetBalance.AssetKind.Tez => Logo("Assets/TezosToken.svg"),
-        AssetBalance.AssetKind.Etherlink => Logo("Assets/EtherlinkLogo.svg"),
+        AssetBalance.AssetKind.Etherlink => Logo($"Assets/{Brand.L2Logo}.svg"),
         AssetBalance.AssetKind.Shielded => new Image { Source = new BitmapImage(new Uri("ms-appx:///Assets/ShieldLogo.png")), Width = 44, Height = 44 },
         _ => Badge(asset.Symbol.Length > 4 ? asset.Symbol[..4] : asset.Symbol),
     };

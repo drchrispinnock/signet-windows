@@ -36,6 +36,8 @@ public sealed partial class WalletHomeView : UserControl
         dapps.PropertyChanged += DAppsChanged;
         Update();
         UpdateBalances();
+        Models.ExperimentalFeatures.Changed += ExperimentalChanged;
+        Unloaded += (_, _) => Models.ExperimentalFeatures.Changed -= ExperimentalChanged;
         Loaded += async (_, _) =>
         {
             model.NodeMonitor.Start();
@@ -76,6 +78,23 @@ public sealed partial class WalletHomeView : UserControl
     }
 
     private DAppConnectionManager dapps;
+
+    /// <summary>
+    /// An experimental setting changed (Layer 2 branding…): redraw the dashboard and refresh, so
+    /// its rows' names are read again (upstream's <c>.id(branding)</c> and <c>.onChange</c>).
+    /// </summary>
+    private void ExperimentalChanged()
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            // The tabs carry the layer toggles and marks; the balances are rebuilt below, and
+            // the sheets read the setting whenever they open.
+            ActivityHost.Content = new ActivityTabsView(model);
+            Update();
+            UpdateBalances();
+            _ = model.Refresh();
+        });
+    }
 
     /// <summary>The front of the dApp queue changed: show its request as soon as no other sheet is up (upstream's <c>.sheet(item:)</c>).</summary>
     private void DAppsChanged(object? sender, PropertyChangedEventArgs e)

@@ -187,9 +187,9 @@ public sealed partial class BridgeSheet : Sheet
         tezosBalance.Text = Spendable is { } spendable ? AssetBalance.Format(spendable, "tz") : "—";
         etherlinkBalance.Text = Etherlink is { } row ? row.Unavailable is null ? row.FormattedAmount : "—" : "—";
         arrowIcon.Glyph = direction == Direction.ToEtherlink ? "" : "";
-        var help = direction == Direction.ToEtherlink ? "Tezos to Etherlink. Click to reverse." : "Etherlink to Tezos. Click to reverse.";
+        var help = direction == Direction.ToEtherlink ? $"Tezos to {Brand.L2}. Click to reverse." : $"{Brand.L2} to Tezos. Click to reverse.";
         ToolTipService.SetToolTip(arrow, help);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(arrow, direction == Direction.ToEtherlink ? "Direction: Tezos to Etherlink" : "Direction: Etherlink to Tezos");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(arrow, direction == Direction.ToEtherlink ? $"Direction: Tezos to {Brand.L2}" : $"Direction: {Brand.L2} to Tezos");
         arrow.IsEnabled = amountText.IsEnabled = step is Step.Compose;
         exceeds.Visibility = ExceedsBalance ? Visibility.Visible : Visibility.Collapsed;
         RenderDirection();

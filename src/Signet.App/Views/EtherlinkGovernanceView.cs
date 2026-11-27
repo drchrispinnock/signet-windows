@@ -59,7 +59,7 @@ public sealed partial class GovernanceSheet
         }
         PeriodSection(state);
         if (!state.CanVote)
-            Form.Children.Add(Label("This account has no voting power on Etherlink: it is neither a baker in this period's listings nor a voting key that a baker has delegated to and that has claimed its rights.", ""));
+            Form.Children.Add(Label($"This account has no voting power on {Brand.L2}: it is neither a baker in this period's listings nor a voting key that a baker has delegated to and that has claimed its rights.", ""));
         else if (state.PeriodKind == EtherlinkGovernance.PeriodKind.Proposal)
             ProposalSection(state);
         else

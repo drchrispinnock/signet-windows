@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Signet.Models;
 
 namespace Signet.App.Views;
 
@@ -11,7 +12,7 @@ public static class ChainSideExtensions
 {
     public static string RawValue(this ChainSide side) => side == ChainSide.Tezos ? "Tezos" : "Etherlink";
 
-    public static string Logo(this ChainSide side) => side == ChainSide.Tezos ? "Assets/TezosToken.svg" : "Assets/EtherlinkLogo.svg";
+    public static string Logo(this ChainSide side) => side == ChainSide.Tezos ? "Assets/TezosToken.svg" : $"Assets/{Brand.L2Logo}.svg";
 
     /// <summary>The asset drawn at <c>points</c>, rasterised at twice that for sharp edges.</summary>
     public static Image SmallLogo(string path, double points) => new()
@@ -39,7 +40,7 @@ public sealed partial class ChainSidePicker : UserControl
     public ChainSidePicker(ChainSide side, bool canSwitch, string? layer2Name = null)
     {
         this.side = side;
-        var l2Name = layer2Name ?? ChainSide.Etherlink.RawValue();
+        var l2Name = layer2Name ?? Brand.L2;
         string Title(ChainSide candidate) => candidate == ChainSide.Etherlink ? l2Name : candidate.RawValue();
         row.Children.Add(ChainSideExtensions.SmallLogo(side.Logo(), 22));
         if (canSwitch)

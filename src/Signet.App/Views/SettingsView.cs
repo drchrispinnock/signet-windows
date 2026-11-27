@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using Signet.App.Services;
+using Signet.Models;
 using Signet.Services;
 using Signet.ViewModels;
 
@@ -98,6 +99,7 @@ public sealed partial class SettingsView : Sheet
 
         NftSection();
         UpdatesSection();
+        ExperimentalSection();
         DeveloperSection();
 
         CloseButtonText = "Done";
@@ -129,6 +131,38 @@ public sealed partial class SettingsView : Sheet
         };
         Describe();
         Form.Children.Add(arrange);
+        Form.Children.Add(note);
+    }
+
+    // ---- Experimental Features (upstream's experimentalSection) --------------------------------------
+
+    /// <summary>Features being tried out; each says what it changes.</summary>
+    private void ExperimentalSection()
+    {
+        Form.Children.Add(new SectionHeader("Experimental Features"));
+        var branding = new ComboBox { Header = "Layer 2 branding", MinWidth = 200 };
+        foreach (var option in Enum.GetValues<Layer2Branding>())
+        {
+            var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            label.Children.Add(ChainSideExtensions.SmallLogo($"Assets/{option.Logo()}.svg", 16));
+            label.Children.Add(new TextBlock { Text = option.Name(), VerticalAlignment = VerticalAlignment.Center });
+            branding.Items.Add(new ComboBoxItem { Content = label, Tag = option });
+        }
+        var current = Layer2BrandingExtensions.Current();
+        branding.SelectedIndex = (int)current;
+        var note = Note("");
+        void Describe(Layer2Branding choice) => note.Text = choice == Layer2Branding.TezosX
+            ? "The Layer 2 is called Tezos X throughout Signet and shown with the Tezos X logo. Only the name and logo change: nodes, contracts and accounts are the same."
+            : "The Layer 2 is called Etherlink, with Etherlink's logo.";
+        branding.SelectionChanged += (_, _) =>
+        {
+            if ((branding.SelectedItem as ComboBoxItem)?.Tag is not Layer2Branding choice) return;
+            Describe(choice);
+            if (choice == Layer2BrandingExtensions.Current()) return;
+            ExperimentalFeatures.Set(Layer2BrandingExtensions.Key, choice.RawValue());
+        };
+        Describe(current);
+        Form.Children.Add(branding);
         Form.Children.Add(note);
     }
 

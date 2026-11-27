@@ -49,6 +49,7 @@
     <!-- The Mac app's artwork, used as it is (like the bridge bundle): never copied into this repo. -->
     <Content Include="..\..\upstream\Signet\Resources\Assets.xcassets\TezosToken.imageset\tezos-token-round.svg" Link="Assets\TezosToken.svg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\upstream\Signet\Resources\Assets.xcassets\EtherlinkLogo.imageset\etherlink-avatar.svg" Link="Assets\EtherlinkLogo.svg" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\upstream\Signet\Resources\Assets.xcassets\TezosXLogo.imageset\tezos-x-round.svg" Link="Assets\TezosXLogo.svg" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\upstream\Signet\Resources\Assets.xcassets\ShieldLogo.imageset\shield.png" Link="Assets\ShieldLogo.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Help: the book's Getting Started chapter and its screenshots (GettingStartedWindow), as upstream bundles them. -->
     <Content Include="..\..\upstream\manuscript\110-starting.md" Link="Book\110-starting.md" CopyToOutputDirectory="PreserveNewest" />

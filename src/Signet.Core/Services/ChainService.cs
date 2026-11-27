@@ -200,14 +200,14 @@ public abstract class ChainError(string message) : Exception(message), IEquatabl
     /// <summary>The secret key on disk does not derive the account's address (edited or swapped directory).</summary>
     public sealed class KeyAddressMismatch(string detail) : ChainError(detail);
     /// <summary>The network has Etherlink off or no Etherlink node to ask.</summary>
-    public sealed class NoEtherlinkNode() : ChainError("Etherlink is not enabled for this network.");
+    public sealed class NoEtherlinkNode() : ChainError($"{Brand.L2} is not enabled for this network.");
     /// <summary>The network has no known bridge contract for depositing to Etherlink.</summary>
-    public sealed class NoEtherlinkBridge() : ChainError("Signet knows no Etherlink bridge for this network.");
+    public sealed class NoEtherlinkBridge() : ChainError($"Signet knows no {Brand.L2} bridge for this network.");
     /// <summary>Asked of a layer 1 service: alias status and linking live on the Layer 2 node.</summary>
     public sealed class NotALayer2Service() : ChainError("This needs the Layer 2 node.");
     /// <summary>The Layer 2 node still derives EVM aliases as before Etherlink 8.0.</summary>
     public sealed class EtherlinkAliasNotUpgraded()
-        : ChainError("This network has not upgraded to Etherlink 8.0 yet, which changes the account's address on the EVM side. Linking waits for the upgrade.");
+        : ChainError($"This network has not upgraded to {Brand.L2} 8.0 yet, which changes the account's address on the EVM side. Linking waits for the upgrade.");
     /// <summary>A token transfer with no tokens, a bad contract, token id or amount, or an amount of 0.</summary>
     public sealed class InvalidTokenTransfer()
         : ChainError($"Choose at least one token and a whole number of editions, up to {TokenTransferRequest.MaxTokens} tokens at once.");
