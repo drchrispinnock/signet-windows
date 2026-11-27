@@ -169,7 +169,7 @@ public sealed class TaquitoBridge
     /// </summary>
     public static readonly IReadOnlySet<string> SigningCalls = new HashSet<string>
     {
-        "sendTransfer", "sendStakingOperation", "sendRawOperation", "sendGovernanceOperation", "sendEtherlinkDeposit", "sendEtherlinkLink", "sendEtherlinkGovernance", "sendTokenTransfer", "sendShieldDeposit", "sendOutboxExecution",
+        "sendTransfer", "sendStakingOperation", "sendRawOperation", "sendGovernanceOperation", "sendEtherlinkDeposit", "sendEtherlinkLink", "sendEtherlinkWithdrawal", "sendEtherlinkGovernance", "sendTokenTransfer", "sendShieldDeposit", "sendOutboxExecution",
         "injectSignedBytes", "multisigOriginate", "multisigSubmit", "multisigSign", "signPayload", "provePossession",
         "octezConnectExecute", "octezConnectSign", "ledgerGetAddress", "ledgerAppVersion",
     };

@@ -68,6 +68,13 @@ public interface IChainService
     Task<TransferEstimate> EstimateEtherlinkLink(Wallet wallet);
     /// <summary>Signs and injects the link call with exactly the approved <c>limits</c> (S14).</summary>
     Task<SentOperation> SendEtherlinkLink(Wallet wallet, SigningKey signer, OperationLimits limits);
+    /// <summary>
+    /// Withdrawals from the Michelson interface to Tezos: the approved-limits estimate and send.
+    /// Layer 2 services only (a default interface member, upstream's protocol extension).
+    /// </summary>
+    Task<TransferEstimate> EstimateEtherlinkWithdrawal(Wallet wallet, decimal amount) => throw new ChainError.NotALayer2Service();
+    /// <summary>A signing call: pays <c>amount</c> out to the same account on layer 1 after the rollup's challenge window.</summary>
+    Task<SentOperation> SendEtherlinkWithdrawal(Wallet wallet, SigningKey signer, decimal amount, OperationLimits limits) => throw new ChainError.NotALayer2Service();
 
     /// <summary>
     /// Signs raw bytes (hex) with no watermark, e.g. a packed "Tezos Signed Message". Returns the

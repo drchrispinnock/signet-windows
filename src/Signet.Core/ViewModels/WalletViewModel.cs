@@ -1462,7 +1462,8 @@ public sealed partial class WalletViewModel : ObservableObject
     public BridgeContextInfo OperationContextFor(Wallet wallet) => new(wallet, Network, walletDirectoryRevision, operationGeneration);
 
     /// <summary>A deposit estimate together with the context it is valid for.</summary>
-    public sealed record BridgeEstimate(TransferEstimate Estimate, BridgeContextInfo Context, decimal Amount);
+    /// <param name="IsWithdrawal">Etherlink → Tezos; a deposit's estimate is never good for a withdrawal or the other way round.</param>
+    public sealed record BridgeEstimate(TransferEstimate Estimate, BridgeContextInfo Context, decimal Amount, bool IsWithdrawal = false);
 
     public async Task<BridgeEstimate> EstimateBridgeDeposit(decimal amount)
     {
@@ -1485,13 +1486,50 @@ public sealed partial class WalletViewModel : ObservableObject
     {
         if (SelectedWallet is not { } wallet) throw new WalletError.EmptyAlias();
         if (approved?.Estimate.Limits is not { } limits) throw new WalletError.NotEstimated();
-        if (approved.Context != BridgeContext) throw new WalletError.ContextChanged();
+        if (approved.Context != BridgeContext || approved.IsWithdrawal) throw new WalletError.ContextChanged();
         if (!CanBridge) throw new ChainError.NoEtherlinkBridge();
         if (amount <= 0 || !Mutez.IsValid(Mutez.FromTez(amount))) throw new SendViewModel.SendError.InvalidAmount();
         if (amount != approved.Amount) throw new WalletError.ContextChanged();
         var signer = SigningKeyFor(wallet, passphrase) ?? throw new SendViewModel.SendError.NoSecretKey();
         var chain = this.chain;
         var sent = await chain.SendEtherlinkDeposit(wallet, signer, amount, limits);
+        int level;
+        try { level = await chain.WaitForConfirmation(sent.Hash); }
+        catch (Exception) when (!sent.Injected) { throw new WalletError.OutcomeUnknown(sent.Hash); }
+        await RefreshAfterOperation();
+        return (sent.Hash, level);
+    }
+
+    // Etherlink withdrawals
+
+    /// <summary>Whether the selected account can withdraw from Etherlink to Tezos: the Bridge rules and a Layer 2 service.</summary>
+    public bool CanWithdrawFromEtherlink => CanBridge && Layer2Chain is not null;
+
+    public async Task<BridgeEstimate> EstimateBridgeWithdrawal(decimal amount)
+    {
+        if (SelectedWallet is not { } wallet || BridgeContext is not { } context) throw new WalletError.EmptyAlias();
+        if (!CanBridge || Layer2Chain is not { } chain) throw new ChainError.NoEtherlinkBridge();
+        if (amount <= 0 || !Mutez.IsValid(Mutez.FromTez(amount))) throw new SendViewModel.SendError.InvalidAmount();
+        var estimate = await chain.EstimateEtherlinkWithdrawal(wallet, amount);
+        if (BridgeContext != context) throw new WalletError.ContextChanged();
+        return new BridgeEstimate(estimate, context, amount, IsWithdrawal: true);
+    }
+
+    /// <summary>
+    /// Withdraws <c>amount</c> tez from the selected account on Etherlink to the same account on
+    /// Tezos with the approved limits (S14), and waits for the Etherlink block. The tez reach
+    /// layer 1 when the rollup's commitment is cemented (about two weeks) and its outbox message
+    /// is executed. Bound to the context the estimate was made in (S31).
+    /// </summary>
+    public async Task<(string Hash, int Level)> BridgeToTezos(decimal amount, BridgeEstimate? approved, string? passphrase)
+    {
+        if (SelectedWallet is not { } wallet) throw new WalletError.EmptyAlias();
+        if (approved is not { IsWithdrawal: true, Estimate.Limits: { } limits }) throw new WalletError.NotEstimated();
+        if (approved.Context != BridgeContext) throw new WalletError.ContextChanged();
+        if (!CanBridge || Layer2Chain is not { } chain) throw new ChainError.NoEtherlinkBridge();
+        if (amount <= 0 || !Mutez.IsValid(Mutez.FromTez(amount)) || amount != approved.Amount) throw new WalletError.ContextChanged();
+        var signer = SigningKeyFor(wallet, passphrase) ?? throw new SendViewModel.SendError.NoSecretKey();
+        var sent = await chain.SendEtherlinkWithdrawal(wallet, signer, amount, limits);
         int level;
         try { level = await chain.WaitForConfirmation(sent.Hash); }
         catch (Exception) when (!sent.Injected) { throw new WalletError.OutcomeUnknown(sent.Hash); }

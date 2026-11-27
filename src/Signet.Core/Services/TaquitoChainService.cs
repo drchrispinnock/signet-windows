@@ -256,6 +256,25 @@ public sealed class TaquitoChainService(Network? network = null, TaquitoBridge? 
         return SentOperation.From(result) ?? throw new TaquitoBridge.BridgeError.JavaScript($"unexpected link payload: {result}");
     }
 
+    // ---- Etherlink withdrawals, on the Layer 2 service ------------------------------------------
+
+    public async Task<TransferEstimate> EstimateEtherlinkWithdrawal(Wallet wallet, decimal amount)
+    {
+        if (Network.LayerNumber != 2) throw new ChainError.NotALayer2Service();
+        var publicKey = PublicKeyArgument(wallet);
+        await VerifyChain();
+        var result = await TaquitoBridge.BridgeError.Typed(() => bridge.CallWithin(TimeSpan.FromSeconds(120), "estimateEtherlinkWithdrawal", Rpc, wallet.Address.Value, publicKey, Network.EtherlinkGateway.Value, Mutez.FromTez(amount)));
+        return EstimateFrom(result);
+    }
+
+    public async Task<SentOperation> SendEtherlinkWithdrawal(Wallet wallet, SigningKey signer, decimal amount, OperationLimits limits)
+    {
+        if (Network.LayerNumber != 2) throw new ChainError.NotALayer2Service();
+        await VerifyChain();
+        var result = await Signing(() => bridge.Call("sendEtherlinkWithdrawal", Rpc, signer.BridgeSpec, Network.EtherlinkGateway.Value, Mutez.FromTez(amount), limits.Json));
+        return SentOperation.From(result) ?? throw new TaquitoBridge.BridgeError.JavaScript($"unexpected withdrawal payload: {result}");
+    }
+
     public async Task<SentOperation?> PendingOperationFor(Address address)
     {
         await VerifyChain();

@@ -270,6 +270,34 @@ public class EtherlinkLiveTests
         Assert.Equal(new ChainError.WrongChain(Network.Mainnet.ExpectedL2ChainID!, Network.Shadownet.ExpectedL2ChainID!), error);
     }
 
+    /// <summary>
+    /// A fresh account deposits from Shadownet to Previewnet (Etherlink 8.0), then withdraws
+    /// back through the gateway; the Etherlink balance drops by the amount and the fee. The
+    /// tez reach layer 1 only after the challenge window (about 14 days), so that is not waited
+    /// for. Shadownet's own Etherlink (a 7.x kernel) behaved the same on 26 November 2026.
+    /// </summary>
+    [Fact, Trait(Category.Name, Category.Network)]
+    public async Task WithdrawsFromPreviewnetToTezos()
+    {
+        var layer1 = new TaquitoChainService(Network.ShadownetPreviewnet);
+        var layer2 = new TaquitoChainService(Network.ShadownetPreviewnet.Layer2!);
+        var (wallet, material) = await EtherlinkTestSupport.FundedShadownetTz1("withdraw-test", layer1);
+        var signer = new SigningKey.Secret(material.SecretKey, null, wallet.Address);
+        var deposit = await layer1.EstimateEtherlinkDeposit(wallet, 3);
+        var sent = await layer1.SendEtherlinkDeposit(wallet, signer, 3, deposit.Limits!);
+        await layer1.WaitForConfirmation(sent.Hash);
+        Assert.True(await EtherlinkTestSupport.WaitForEtherlinkBalance(layer1, wallet.Address, 3));
+
+        var before = await layer1.EtherlinkBalanceFor(wallet.Address);
+        var estimate = await layer2.EstimateEtherlinkWithdrawal(wallet, 1);
+        var withdrawal = await layer2.SendEtherlinkWithdrawal(wallet, signer, 1, estimate.Limits!);
+        TestContext.Current.SendDiagnosticMessage($"etherlink withdrawal {withdrawal.Hash}");
+        Assert.True(await layer2.WaitForConfirmation(withdrawal.Hash) > 0);
+        var after = await layer1.EtherlinkBalanceFor(wallet.Address);
+        // The amount and at most the approved fee: Etherlink 8.0 refunds unused gas.
+        Assert.True(before - after > 1 && before - after <= 1 + estimate.Fee);
+    }
+
     /// <summary>Previewnet runs Etherlink 8.0: its gateway answers the new derivation for every scheme.</summary>
     [Fact, Trait(Category.Name, Category.Network)]
     public async Task PreviewnetAnswersTheEtherlink8Alias()
@@ -758,6 +786,49 @@ public class EtherlinkHistoryTests
     public void BackupListsTheShadownetShieldedFileOnce()
     {
         Assert.Equal(WalletBackup.ShieldedFiles.Count, WalletBackup.ShieldedFiles.Distinct().Count());
+    }
+}
+
+/// <summary>
+/// Etherlink → Tezos: estimated and sent through the Layer 2 service, and an estimate is good
+/// only for its own direction and context (S31).
+/// </summary>
+public class EtherlinkWithdrawalTests
+{
+    private static WalletViewModel Model(IChainService chain)
+    {
+        var store = new InMemoryWalletStore();
+        store.AddWithSecretKey(WalletViewModel.SampleWallets[0], "edskSAMPLE");
+        var model = new WalletViewModel([WalletViewModel.SampleWallets[0]], chain, walletStore: store);
+        model.SetL2Enabled(true, Network.Mainnet);
+        return model;
+    }
+
+    [Fact]
+    public async Task WithdrawalsGoThroughTheLayer2ServiceInTheirOwnContext()
+    {
+        var model = Model(new MockChainService());
+        Assert.True(model.CanBridge);
+        Assert.True(model.CanWithdrawFromEtherlink);
+        var approved = await model.EstimateBridgeWithdrawal(2);
+        Assert.True(approved.IsWithdrawal && approved.Amount == 2 && approved.Estimate.Limits is not null);
+        // A deposit's estimate cannot send a withdrawal, nor the other way round, nor another amount.
+        var deposit = await model.EstimateBridgeDeposit(2);
+        await Assert.ThrowsAsync<WalletViewModel.WalletError.NotEstimated>(() => model.BridgeToTezos(2, deposit, null));
+        await Assert.ThrowsAsync<WalletViewModel.WalletError.ContextChanged>(() => model.BridgeToEtherlink(2, approved, null));
+        await Assert.ThrowsAsync<WalletViewModel.WalletError.ContextChanged>(() => model.BridgeToTezos(3, approved, null));
+        var (hash, level) = await model.BridgeToTezos(2, approved, null);
+        Assert.True(hash == "ooMockWithdraw" && level > 0);
+    }
+
+    [Fact]
+    public async Task WithdrawalsNeedLayer2AndASigningKey()
+    {
+        var model = Model(new MockChainService());
+        model.SetL2Enabled(false, Network.Mainnet);
+        Assert.False(model.CanWithdrawFromEtherlink);
+        await Assert.ThrowsAsync<ChainError.NoEtherlinkBridge>(() => model.EstimateBridgeWithdrawal(1));
+        Assert.Equal(TaquitoBridge.CallKind.Signing, TaquitoBridge.KindOf("sendEtherlinkWithdrawal"));
     }
 }
 

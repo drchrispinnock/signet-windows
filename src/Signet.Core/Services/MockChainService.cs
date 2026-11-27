@@ -147,6 +147,15 @@ public sealed class MockChainService : IChainService
                 ? new EtherlinkAliasStatus.Linked(alias) : new EtherlinkAliasStatus.Unlinked(alias));
     }
 
+    public Task<TransferEstimate> EstimateEtherlinkWithdrawal(Wallet wallet, decimal amount) =>
+        Task.FromResult(new TransferEstimate(0.001541m, 0, amount + 0.001541m, 6138, 0, new OperationLimits("1541", 6138, 0)));
+
+    public Task<SentOperation> SendEtherlinkWithdrawal(Wallet wallet, SigningKey signer, decimal amount, OperationLimits limits)
+    {
+        CheckPassphrase(wallet, signer);
+        return Task.FromResult(new SentOperation("ooMockWithdraw"));
+    }
+
     public Task<TransferEstimate> EstimateEtherlinkLink(Wallet wallet) =>
         Task.FromResult(new TransferEstimate(0.001291m, 0, 0.001291m, 2000, 0, new OperationLimits("1291", 2000, 0)));
 

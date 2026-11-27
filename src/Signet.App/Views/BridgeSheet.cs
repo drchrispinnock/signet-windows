@@ -11,10 +11,9 @@ namespace Signet.App.Views;
 
 /// <summary>
 /// Moves tez between Tezos layer 1 and the selected account on Etherlink (0.9.1): Tezos on the
-/// left, Etherlink on the right, the arrow between them sets the direction. Only layer 1 →
-/// Etherlink can be carried out today: Etherlink does not yet offer withdrawals from
-/// Michelson-interface (tz) accounts, so that direction, with its Fast / Slow choice, is shown
-/// but cannot be confirmed.
+/// left, Etherlink on the right, the arrow between them sets the direction. Etherlink → Tezos
+/// (slow) pays out to the same account on Tezos after the rollup's challenge window. Fast
+/// withdrawals are shown but not offered yet.
 /// </summary>
 public sealed partial class BridgeSheet : Sheet
 {
@@ -30,7 +29,7 @@ public sealed partial class BridgeSheet : Sheet
 
     private readonly WalletViewModel model;
     private Direction direction = Direction.ToEtherlink;
-    private Speed speed = Speed.Fast;
+    private Speed speed = Speed.Slow;
     private Step step = new Step.Compose();
     /// <summary>The estimate and the context it was made in (S31); refreshed whenever that context moves.</summary>
     private WalletViewModel.BridgeEstimate? estimate;
@@ -103,10 +102,15 @@ public sealed partial class BridgeSheet : Sheet
 
     private decimal? Amount => submitted?.Amount ?? (ParseTez(amountText.Text) is { } value && value > 0 ? value : null);
 
-    private bool ExceedsBalance => Amount is { } amount && Spendable is { } spendable && amount + (estimate?.Estimate.Fee ?? 0) > spendable;
+    /// <summary>What the tez leave from: Tezos for a deposit, Etherlink for a withdrawal.</summary>
+    private decimal? SourceSpendable => direction == Direction.ToEtherlink ? Spendable : model.EtherlinkSpendable;
+
+    private bool ExceedsBalance => Amount is { } amount && SourceSpendable is { } spendable && amount + (estimate?.Estimate.Fee ?? 0) > spendable;
+
+    private bool DirectionAvailable => direction == Direction.ToEtherlink || (speed == Speed.Slow && model.CanWithdrawFromEtherlink);
 
     private bool CanConfirm =>
-        direction == Direction.ToEtherlink && Amount is { } amount && estimate?.Amount == amount
+        DirectionAvailable && Amount is { } amount && estimate?.Amount == amount && estimate.IsWithdrawal == (direction == Direction.ToTezos)
         && estimate.Context == model.BridgeContext && !ExceedsBalance && model.CanBridge
         && !(NeedsPassphrase && passphrase.Password.Length == 0) && step is Step.Compose;
 
@@ -189,7 +193,7 @@ public sealed partial class BridgeSheet : Sheet
         arrow.IsEnabled = amountText.IsEnabled = step is Step.Compose;
         exceeds.Visibility = ExceedsBalance ? Visibility.Visible : Visibility.Collapsed;
         RenderDirection();
-        passphraseRow.Visibility = direction == Direction.ToEtherlink && NeedsPassphrase && step is not Step.Done ? Visibility.Visible : Visibility.Collapsed;
+        passphraseRow.Visibility = DirectionAvailable && NeedsPassphrase && step is not Step.Done ? Visibility.Visible : Visibility.Collapsed;
         passphrase.IsEnabled = step is Step.Compose;
         cannotBridge.Visibility = model.CanBridge || step is not Step.Compose ? Visibility.Collapsed : Visibility.Visible;
 
@@ -199,9 +203,9 @@ public sealed partial class BridgeSheet : Sheet
         {
             var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             line.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true });
-            line.Children.Add(new TextBlock { Text = $"Bridging {AssetBalance.Format(Amount ?? 0, "tz")} to Etherlink…", Foreground = Secondary });
+            line.Children.Add(new TextBlock { Text = $"Bridging {AssetBalance.Format(Amount ?? 0, "tz")} to {(direction == Direction.ToEtherlink ? Network.L2Name : "Tezos")}…", Foreground = Secondary });
             working.Children.Add(line);
-            if (SignsOnLedger) working.Children.Add(Label("Confirm the deposit on your Ledger…", "", "AccentTextFillColorPrimaryBrush"));
+            if (SignsOnLedger) working.Children.Add(Label(direction == Direction.ToEtherlink ? "Confirm the deposit on your Ledger…" : "Confirm the withdrawal on your Ledger…", "", "AccentTextFillColorPrimaryBrush"));
         }
 
         done.Children.Clear();
@@ -231,18 +235,8 @@ public sealed partial class BridgeSheet : Sheet
         directionPanel.Children.Clear();
         if (direction == Direction.ToEtherlink)
         {
-            if (estimate?.Estimate is { } result)
-            {
-                directionPanel.Children.Add(LabeledContent("Fee", new TextBlock { Text = AssetBalance.Format(result.Fee, "tz") }));
-                directionPanel.Children.Add(LabeledContent("Total", new TextBlock { Text = AssetBalance.Format(result.Total, "tz") }));
-            }
-            else if (Amount is not null && step is Step.Compose)
-            {
-                directionPanel.Children.Add(LabeledContent("Fee", estimateError is { } error
-                    ? new TextBlock { Text = error, Style = (Style)Application.Current.Resources["CautionText"], TextAlignment = TextAlignment.Right, MaxWidth = 380 }
-                    : new ProgressRing { Width = 16, Height = 16, IsActive = true }));
-            }
-            directionPanel.Children.Add(Note("The tez leave this account on Tezos through Etherlink's bridge and arrive on Etherlink under the same address within about a minute."));
+            AddFee();
+            directionPanel.Children.Add(Note($"The tez leave this account on Tezos through {Network.L2Name}'s bridge and arrive on {Network.L2Name} under the same address within about a minute."));
         }
         else
         {
@@ -253,26 +247,54 @@ public sealed partial class BridgeSheet : Sheet
             {
                 if (picker.SelectedIndex < 0 || (Speed)picker.SelectedIndex == speed) return;
                 speed = (Speed)picker.SelectedIndex;
-                RenderDirection();
+                ScheduleEstimate();
             };
             directionPanel.Children.Add(picker);
-            directionPanel.Children.Add(Note(speed == Speed.Fast
-                ? "Fast: a liquidity provider pays out on Tezos within about a minute for a small fee."
-                : "Slow: the tez arrive on Tezos after the rollup's 15-day withdrawal period, with no fee."));
-            directionPanel.Children.Add(Label("Etherlink does not yet offer withdrawals from accounts on its Michelson interface (tz addresses). This direction will work once it does.",
-                                              "", "SystemFillColorCautionBrush"));
+            if (speed == Speed.Fast)
+            {
+                directionPanel.Children.Add(Note("Fast: a liquidity provider pays out on Tezos within about a minute for a small fee."));
+                directionPanel.Children.Add(Label("Fast withdrawals from tz accounts are not offered yet. Choose Slow.", "", "SystemFillColorCautionBrush"));
+            }
+            else
+            {
+                AddFee();
+                directionPanel.Children.Add(Note($"Slow: the tez leave this account on {Network.L2Name} now and arrive on Tezos under the same address once the rollup's commitment is final, about two weeks from now."));
+            }
+        }
+    }
+
+    /// <summary>The estimate's fee and total, or why there is none yet.</summary>
+    private void AddFee()
+    {
+        if (estimate?.Estimate is { } result)
+        {
+            directionPanel.Children.Add(LabeledContent("Fee", new TextBlock { Text = AssetBalance.Format(result.Fee, "tz") }));
+            directionPanel.Children.Add(LabeledContent("Total", new TextBlock { Text = AssetBalance.Format(result.Total, "tz") }));
+        }
+        else if (Amount is not null && step is Step.Compose)
+        {
+            directionPanel.Children.Add(LabeledContent("Fee", estimateError is { } error
+                ? new TextBlock { Text = error, Style = (Style)Application.Current.Resources["CautionText"], TextAlignment = TextAlignment.Right, MaxWidth = 380 }
+                : new ProgressRing { Width = 16, Height = 16, IsActive = true }));
         }
     }
 
     private void RenderDone(Step.Done finished)
     {
-        done.Children.Add(Success($"Sent {AssetBalance.Format(Amount ?? 0, "tz")} to the bridge"));
-        done.Children.Add(Note($"Included in block {finished.Level.ToString("N0", CultureInfo.CurrentCulture)}. Etherlink credits {Wallet?.Alias ?? "the account"} within about a minute; the Etherlink balance updates on the next refresh."));
+        var withdrawal = submitted?.IsWithdrawal ?? direction == Direction.ToTezos;
+        var explorerNetwork = withdrawal ? Network.Layer2 ?? Network : Network;
+        var level = finished.Level.ToString("N0", CultureInfo.CurrentCulture);
+        done.Children.Add(Success(withdrawal
+            ? $"Withdrew {AssetBalance.Format(Amount ?? 0, "tz")} from {Network.L2Name}"
+            : $"Sent {AssetBalance.Format(Amount ?? 0, "tz")} to the bridge"));
+        done.Children.Add(Note(withdrawal
+            ? $"Included in {Network.L2Name} block {level}. The tez arrive in {Wallet?.Alias ?? "the account"} on Tezos once the rollup's commitment is final, about two weeks from now."
+            : $"Included in block {level}. {Network.L2Name} credits {Wallet?.Alias ?? "the account"} within about a minute; the {Network.L2Name} balance updates on the next refresh."));
         var row = new Grid { ColumnSpacing = 8 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(new TextBlock { Text = finished.Hash, Style = (Style)Application.Current.Resources["MonoText"], IsTextSelectionEnabled = true, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
-        if (Network.ExplorerURLForOperation(finished.Hash) is { } url)
+        if (explorerNetwork.ExplorerURLForOperation(finished.Hash) is { } url)
         {
             var link = new HyperlinkButton { Content = "View in explorer", NavigateUri = url };
             Grid.SetColumn(link, 1);
@@ -292,12 +314,12 @@ public sealed partial class BridgeSheet : Sheet
         estimate = null;
         estimateError = null;
         Render();
-        if (step is not Step.Compose || direction != Direction.ToEtherlink || Amount is not { } amount || !model.CanBridge) return;
+        if (step is not Step.Compose || !DirectionAvailable || Amount is not { } amount || !model.CanBridge) return;
         try { await Task.Delay(300, cancel.Token); }
         catch (TaskCanceledException) { return; }
         try
         {
-            var result = await model.EstimateBridgeDeposit(amount);
+            var result = direction == Direction.ToEtherlink ? await model.EstimateBridgeDeposit(amount) : await model.EstimateBridgeWithdrawal(amount);
             if (!cancel.IsCancellationRequested) estimate = result;
         }
         catch (Exception e)
@@ -309,14 +331,17 @@ public sealed partial class BridgeSheet : Sheet
 
     private async Task Bridge()
     {
-        if (Amount is not { } amount || estimate is not { } approved || direction != Direction.ToEtherlink) return;
+        if (Amount is not { } amount || estimate is not { } approved || !DirectionAvailable) return;
         ShowError(null);
         submitted = approved;
         step = new Step.Working();
         Render();
         try
         {
-            var (hash, level) = await model.BridgeToEtherlink(amount, approved, NeedsPassphrase ? passphrase.Password : null);
+            var secret = NeedsPassphrase ? passphrase.Password : null;
+            var (hash, level) = approved.IsWithdrawal
+                ? await model.BridgeToTezos(amount, approved, secret)
+                : await model.BridgeToEtherlink(amount, approved, secret);
             step = new Step.Done(hash, level);
         }
         catch (Exception e)
