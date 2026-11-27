@@ -38,6 +38,19 @@ public class Layer2BrandingTests
     {
         var project = File.ReadAllText(Path.Combine(TestSupport.RepositoryRoot, "src", "Signet.App", "Signet.App.csproj"));
         foreach (var branding in Enum.GetValues<Layer2Branding>())
+        {
             Assert.Contains($@"Link=""Assets\{branding.Logo()}.svg""", project);
+            Assert.Contains($@"Link=""Assets\{branding.MiniLogo()}.svg""", project);
+        }
+        // The tabs' Tezos X mark is its own asset with the bigger X.
+        Assert.True(Layer2Branding.TezosX.MiniLogo() == "TezosXMini" && Layer2Branding.Etherlink.MiniLogo() == "EtherlinkLogo");
+    }
+
+    [Fact]
+    public void LayerMarksAreLogosByDefault()
+    {
+        Assert.Equal(["tz", "L1/L2"], Enum.GetValues<LayerMarks>().Select(m => m.Title()));
+        Assert.True(LayerMarksExtensions.FromRawValue("labels") == LayerMarks.Labels && LayerMarksExtensions.FromRawValue("x") is null);
+        Assert.Equal(LayerMarks.Logos, LayerMarksExtensions.Current(UserDefaults.Temporary()));
     }
 }

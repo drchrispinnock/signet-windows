@@ -282,12 +282,23 @@ public sealed partial class ActivityTabsView : UserControl
     }
 
     /// <summary>
-    /// A small Etherlink logo beside a layer 2 row's figure or on its tile: the same mark as the
-    /// dashboard's Etherlink balance row, so a list reads "on Etherlink".
+    /// The mark beside a layer 2 row's figure or on its tile, so a list reads "on Etherlink": the
+    /// Layer 2's small logo, or an L2 capsule, as Settings' "Layer marks" says (<c>LayerMarks</c>).
     /// </summary>
-    internal static Image EtherlinkMark(double size = 14)
+    internal static FrameworkElement EtherlinkMark(double size = 14)
     {
-        var mark = ChainSideExtensions.SmallLogo($"Assets/{Brand.L2Logo}.svg", size);
+        FrameworkElement mark = LayerMarksExtensions.Current() == LayerMarks.Labels
+            ? new Border
+            {
+                Child = new TextBlock
+                {
+                    Text = "L2", FontSize = size * 0.62, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.White), VerticalAlignment = VerticalAlignment.Center,
+                },
+                Height = size, Padding = new Thickness(size * 0.28, 0, size * 0.28, 0), CornerRadius = new CornerRadius(size / 2),
+                Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
+            }
+            : ChainSideExtensions.SmallLogo($"Assets/{Brand.L2MiniLogo}.svg", size);
         mark.VerticalAlignment = VerticalAlignment.Center;
         ToolTipService.SetToolTip(mark, $"On {Brand.L2}");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(mark, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
@@ -296,8 +307,9 @@ public sealed partial class ActivityTabsView : UserControl
 }
 
 /// <summary>
-/// Two logo buttons, Tezos and Etherlink, each lit while that layer's holdings and operations
-/// are shown. Beside the activity picker while Layer 2 is on, so every tab can be cut to one chain.
+/// Two buttons, Tezos and Etherlink, each lit while that layer's holdings and operations are
+/// shown. Beside the activity picker while Layer 2 is on, so every tab can be cut to one chain.
+/// Each shows the layer's mark (<c>LayerMarks</c>: a small logo, or L1 / L2).
 /// </summary>
 public sealed partial class LayerToggles : UserControl
 {
@@ -309,8 +321,8 @@ public sealed partial class LayerToggles : UserControl
     public LayerToggles(WalletViewModel model)
     {
         this.model = model;
-        tezos = Toggle(1, "Assets/TezosToken.svg", "Tezos");
-        etherlink = Toggle(2, $"Assets/{Brand.L2Logo}.svg", Brand.L2);
+        tezos = Toggle(1, "Tezos");
+        etherlink = Toggle(2, Brand.L2);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         row.Children.Add(tezos);
         row.Children.Add(etherlink);
@@ -319,9 +331,12 @@ public sealed partial class LayerToggles : UserControl
         Sync();
     }
 
-    private ToggleButton Toggle(int layer, string logo, string name)
+    private ToggleButton Toggle(int layer, string name)
     {
-        var button = new ToggleButton { Content = ChainSideExtensions.SmallLogo(logo, 16), Padding = new Thickness(6, 3, 6, 3), MinWidth = 0 };
+        FrameworkElement mark = LayerMarksExtensions.Current() == LayerMarks.Labels
+            ? new TextBlock { Text = $"L{layer}", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }
+            : ChainSideExtensions.SmallLogo(layer == 1 ? "Assets/TezosToken.svg" : $"Assets/{Brand.L2MiniLogo}.svg", 16);
+        var button = new ToggleButton { Content = mark, Padding = new Thickness(6, 3, 6, 3), MinWidth = 0 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
         button.Click += (_, _) =>
         {

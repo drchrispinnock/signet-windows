@@ -165,6 +165,23 @@ public sealed partial class SettingsView : Sheet
         Form.Children.Add(branding);
         Form.Children.Add(note);
 
+        var marks = new RadioButtons { Header = "Layer marks", MaxColumns = 2 };
+        foreach (var option in Enum.GetValues<LayerMarks>()) marks.Items.Add(option.Title());
+        marks.SelectedIndex = (int)LayerMarksExtensions.Current();
+        var marksNote = Note("");
+        void DescribeMarks() => marksNote.Text = LayerMarksExtensions.Current() == LayerMarks.Logos
+            ? $"The Activity, Assets, NFTs and Domains tabs mark Tezos and {Brand.L2} with their small logos."
+            : $"The Activity, Assets, NFTs and Domains tabs mark Tezos and {Brand.L2} as L1 and L2.";
+        marks.SelectionChanged += (_, _) =>
+        {
+            if (marks.SelectedIndex < 0 || (LayerMarks)marks.SelectedIndex == LayerMarksExtensions.Current()) return;
+            ExperimentalFeatures.Set(LayerMarksExtensions.Key, ((LayerMarks)marks.SelectedIndex).RawValue());
+            DescribeMarks();
+        };
+        DescribeMarks();
+        Form.Children.Add(marks);
+        Form.Children.Add(marksNote);
+
         var consolidates = new ToggleSwitch { Header = "Consolidated balances", IsOn = ConsolidatedBalances.IsOn() };
         var consolidatedNote = Note("");
         void DescribeConsolidated() => consolidatedNote.Text = consolidates.IsOn

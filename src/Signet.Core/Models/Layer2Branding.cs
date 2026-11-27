@@ -43,6 +43,16 @@ public static class Layer2BrandingExtensions
     };
 
     /// <summary>
+    /// The asset for the 14 to 16 point marks on the tabs: Tezos X's has a much bigger X
+    /// (<c>TezosXMini</c>), or it is hard to tell from the Tezos coin at that size.
+    /// </summary>
+    public static string MiniLogo(this Layer2Branding branding) => branding switch
+    {
+        Layer2Branding.TezosX => "TezosXMini",
+        _ => "EtherlinkLogo",
+    };
+
+    /// <summary>
     /// The stored choice. The test host shares the app's preferences, so under it the
     /// standard defaults are ignored and the default branding is used (other defaults, as the
     /// tests pass them, are read as usual).
@@ -52,6 +62,32 @@ public static class Layer2BrandingExtensions
         if (defaults is null && UserDefaults.IsTestHost) return Layer2Branding.Etherlink;
         return FromRawValue((defaults ?? UserDefaults.Standard).String(Key)) ?? Layer2Branding.Etherlink;
     }
+}
+
+/// <summary>
+/// Experimental (Settings › Experimental Features): how the Activity, Assets, NFTs and Domains
+/// tabs mark a layer, in the layer toggles and on layer 2 rows and tiles: the chains' small
+/// logos ("tz", the default) or the plain text L1 / L2. Kept in UserDefaults.
+/// </summary>
+public enum LayerMarks { Logos, Labels }
+
+public static class LayerMarksExtensions
+{
+    public const string Key = "layerMarks";
+
+    public static string RawValue(this LayerMarks marks) => marks == LayerMarks.Labels ? "labels" : "logos";
+
+    public static LayerMarks? FromRawValue(string? raw) => raw switch
+    {
+        "logos" => LayerMarks.Logos,
+        "labels" => LayerMarks.Labels,
+        _ => null,
+    };
+
+    public static string Title(this LayerMarks marks) => marks == LayerMarks.Logos ? "tz" : "L1/L2";
+
+    public static LayerMarks Current(UserDefaults? defaults = null) =>
+        FromRawValue((defaults ?? UserDefaults.Standard).String(Key)) ?? LayerMarks.Logos;
 }
 
 /// <summary>
@@ -91,4 +127,5 @@ public static class Brand
 {
     public static string L2 => Layer2BrandingExtensions.Current().Name();
     public static string L2Logo => Layer2BrandingExtensions.Current().Logo();
+    public static string L2MiniLogo => Layer2BrandingExtensions.Current().MiniLogo();
 }
