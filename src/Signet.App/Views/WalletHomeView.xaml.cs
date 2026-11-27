@@ -64,7 +64,7 @@ public sealed partial class WalletHomeView : UserControl
                 ErrorLine.Text = model.ErrorMessage ?? "";
                 ErrorLine.Visibility = model.ErrorMessage is null ? Visibility.Collapsed : Visibility.Visible;
                 break;
-            case { } name when name.StartsWith("IsPresenting", StringComparison.Ordinal) || name is nameof(WalletViewModel.NftOperation) or nameof(WalletViewModel.TokenOperation) or nameof(WalletViewModel.NftDownload) or nameof(WalletViewModel.AirGapImport):
+            case { } name when name.StartsWith("IsPresenting", StringComparison.Ordinal) || name is nameof(WalletViewModel.NftOperation) or nameof(WalletViewModel.TokenOperation) or nameof(WalletViewModel.DomainOperation) or nameof(WalletViewModel.NftDownload) or nameof(WalletViewModel.AirGapImport):
                 _ = PresentSheets();
                 break;
             case nameof(WalletViewModel.Dapps):
@@ -192,6 +192,11 @@ public sealed partial class WalletHomeView : UserControl
         {
             dialog = new TransferTokenSheet(model, tokenOperation);
             reset = () => model.TokenOperation = null;
+        }
+        else if (model.DomainOperation is { } domainOperation && model.SelectedWallet is not null)
+        {
+            dialog = new TransferDomainSheet(model, domainOperation);
+            reset = () => model.DomainOperation = null;
         }
         else if (model.NftDownload is { } nftDownload) { dialog = new DownloadNFTsSheet(model.NftDownloader, nftDownload); reset = () => model.NftDownload = null; }
         else if (model.IsPresentingProofOfPossession) { dialog = new ProofOfPossessionSheet(model); reset = () => model.IsPresentingProofOfPossession = false; }

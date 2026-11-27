@@ -899,6 +899,7 @@ public sealed partial class WalletViewModel : ObservableObject
             ClearChainData();
             return;
         }
+        _ = RefreshDomainList();
         var chain = this.chain;
         var address = mine.Address;
         if (mine.Network.CanShield) await AdoptLegacyShieldedWallet();

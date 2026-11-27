@@ -114,7 +114,7 @@ public sealed partial class MoveAssetsSheet : Sheet
         Form.Children.Add(to);
 
         var network = model.Network;
-        Form.Children.Add(Note($"Everything in the first account moves to the second: its tez, tokens and NFTs on {network.Name}{(network.HasL2 ? $" and on {network.L2Name}" : "")}. Domains are not moved yet."));
+        Form.Children.Add(Note($"Everything in the first account moves to the second: its tez, tokens and NFTs on {network.Name}{(network.HasL2 ? $" and on {network.L2Name}" : "")}{(network.TezosDomainsURL is not null ? ", and the Tezos Domains names it owns, pointed at the new account" : "")}."));
     }
 
     private void BuildWarnings()
@@ -162,9 +162,21 @@ public sealed partial class MoveAssetsSheet : Sheet
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 340, TextAlignment = TextAlignment.Right,
                 }));
                 section.Children.Add(LabeledContent("NFTs", new TextBlock { Text = layer.Nfts.Count == 0 ? "None" : $"{layer.Nfts.Count} ({layer.Editions} edition{(layer.Editions == 1 ? "" : "s")})" }));
+                if (layer.Domains.Count > 0 || layer.DomainsLeftBehind.Count > 0)
+                {
+                    var domains = LabeledContent("Domains", new TextBlock
+                    {
+                        Text = layer.Domains.Count == 0 ? "None" : layer.Domains.Count <= 3 ? string.Join(", ", layer.Domains.Select(d => d.Name)) : $"{layer.Domains.Count} names",
+                        TextWrapping = TextWrapping.Wrap, MaxWidth = 340, TextAlignment = TextAlignment.Right,
+                    });
+                    ToolTipService.SetToolTip(domains, "Each name moves to the new account and is pointed at it.");
+                    section.Children.Add(domains);
+                }
                 section.Children.Add(LabeledContent("Fees and storage", new TextBlock { Text = AssetBalance.Format(layer.Cost, "tz") }));
                 if (layer.Batches.Count > 1)
                     section.Children.Add(Note($"{layer.Batches.Count} operations, one after another (at most {TokenTransferRequest.MaxTokens} tokens and NFTs each)."));
+                if (layer.DomainsLeftBehind.Count > 0)
+                    section.Children.Add(Note($"{layer.DomainsLeftBehind.Count} name{(layer.DomainsLeftBehind.Count == 1 ? "" : "s")} stay{(layer.DomainsLeftBehind.Count == 1 ? "s" : "")}: expired, or owned by someone else and only pointing here."));
                 if (layer.TokensLeftBehind.Count > 0)
                     section.Children.Add(Caution($"{layer.TokensLeftBehind.Count} token{(layer.TokensLeftBehind.Count == 1 ? "'s" : "s'")} exact balance is unknown, so {(layer.TokensLeftBehind.Count == 1 ? "it stays" : "they stay")}."));
                 if (layer.LeftBehind.Count > 0)

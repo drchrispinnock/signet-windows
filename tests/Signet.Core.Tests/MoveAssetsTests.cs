@@ -22,6 +22,10 @@ public class MoveAssetsTests
         public TezBalance Balance = new(10);
         public List<NFT> NftList = [];
         public List<AssetBalance> TokenList = [];
+        public List<TezosDomain> DomainList = [];
+        public bool DomainsFail;
+        public override Task<IReadOnlyList<TezosDomain>?> TezosDomainsFor(Address address) =>
+            DomainsFail ? throw new HttpRequestException("cannot connect to host") : Task.FromResult<IReadOnlyList<TezosDomain>?>(DomainList);
         public Portfolio.PortfolioState State = new Portfolio.PortfolioState.Complete();
         public bool IsBaker;
         public IReadOnlyList<TokenTransferRequest> Sent { get { lock (gate) return sent.ToList(); } }
@@ -54,6 +58,43 @@ public class MoveAssetsTests
         Assert.Equal(["30000000000", "10", "1"], request.Transfers.Select(t => t.Amount));
         Assert.True(request.Transfers[1].IsFA12 && request.TezMutez is not null);
         Assert.Equal([TokenTransferTests.Fa2, TokenTransferTests.Fa12, Contract], request.Contracts);
+    }
+
+    [Fact]
+    public async Task OwnedNamesMoveInTheFirstGroupPointedAtTheDestination()
+    {
+        var chain = new Chain
+        {
+            DomainList =
+            [
+                DomainTransferTests.Name("main.tez", owner: Main.Address, address: Main.Address),
+                DomainTransferTests.Name("theirs.tez", owner: Book.Address, address: Main.Address),
+                DomainTransferTests.Name("old.tez", owner: Main.Address, expires: DateTimeOffset.Now.AddMinutes(-1)),
+            ],
+            NftList = Enumerable.Range(1, 150).Select(i => Nft(i)).ToList(),
+        };
+        var model = MakeModel(chain);
+        model.SwitchNetwork(Network.Mainnet);
+        var plan = await model.PlanMoveAssets(Main, Book);
+        var layer = plan.Layers[0];
+        Assert.Equal(["main.tez"], layer.Domains.Select(d => d.Name));
+        Assert.Equal(new HashSet<string> { "theirs.tez", "old.tez" }, layer.DomainsLeftBehind.Select(d => d.Name).ToHashSet());
+        Assert.Equal(2, layer.Batches.Count);
+        Assert.Equal([Book.Address.Value], layer.Batches[0].Request.Records.Select(r => r.Address));
+        Assert.Equal(TezosDomain.Registry, layer.Batches[0].Request.Transfers[0].Contract);
+        Assert.True(layer.Batches[1].Request.Records.Count == 0 && layer.Batches[1].Request.TezMutez is not null);
+        await model.MoveAssets(plan, null, _ => { });
+        Assert.Single(chain.Sent[0].Records);
+    }
+
+    [Fact]
+    public async Task AnUnreadableNameListStopsTheMoveOnMainnet()
+    {
+        var chain = new Chain { DomainsFail = true };
+        var model = MakeModel(chain);
+        model.SwitchNetwork(Network.Mainnet);
+        await Assert.ThrowsAsync<WalletViewModel.MoveAssetsError.DomainsUnknown>(() => model.PlanMoveAssets(Main, Book));
+        Assert.Empty(chain.Sent);
     }
 
     private static NFT Nft(int id, decimal editions = 1, bool transferable = true) =>

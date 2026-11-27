@@ -56,6 +56,33 @@ public sealed partial class WalletViewModel
         DomainList = new DomainListEntry(key, state);
     }
 
+    /// <summary>The name a Transfer was started on from the Domains tab; the sheet shows while set.</summary>
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private TezosDomain? domainOperation;
+
+    /// <summary>
+    /// Whether the selected account can hand <c>domain</c> to someone: Tezos Domains on this network,
+    /// a key Signet signs with, and a name the account owns that has not expired.
+    /// </summary>
+    public bool CanTransferDomain(TezosDomain domain) =>
+        Network.TezosDomainsURL is not null && SelectedWallet is { } wallet && wallet.KeyKind.CanSign() && !wallet.Address.IsContract
+        && domain.IsOwnedBy(wallet.Address) && !domain.IsExpired();
+
+    /// <summary>
+    /// Reads the list again, quietly (the tab keeps showing the old one until the new one is
+    /// in), when it was already read for the selected account: every refresh does this, so a
+    /// transfer shows up once the Tezos Domains indexer has the block (<c>RefreshAfterOperation</c>
+    /// refreshes again after 6 and 15 seconds). A failed read keeps the list as it was.
+    /// </summary>
+    public async Task RefreshDomainList()
+    {
+        if (SelectedWallet is not { } wallet || DomainListKey is not { } key || DomainList?.Key != key || CurrentDomainList is not DomainListState.Loaded) return;
+        IReadOnlyList<TezosDomain>? names;
+        try { names = await chain.TezosDomainsFor(wallet.Address); }
+        catch (Exception) { return; }
+        if (names is null || DomainListKey != key) return;
+        DomainList = new DomainListEntry(key, new DomainListState.Loaded(names));
+    }
+
     public async Task ReloadDomainList()
     {
         DomainList = null;

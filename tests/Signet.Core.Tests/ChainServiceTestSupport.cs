@@ -10,6 +10,7 @@ public abstract class TestChainService : IChainService
     public virtual Task<decimal> EtherlinkBalanceFor(Address address) => Task.FromResult(0m);
     public virtual Task<IReadOnlyList<AssetBalance>> TokenBalancesFor(Address address) => Task.FromResult<IReadOnlyList<AssetBalance>>([]);
     public virtual Task<IReadOnlyList<string>> DomainsFor(Address address) => Task.FromResult<IReadOnlyList<string>>([]);
+    public virtual Task<IReadOnlyList<TezosDomain>?> TezosDomainsFor(Address address) => Task.FromResult<IReadOnlyList<TezosDomain>?>(null);
     public virtual Task<IReadOnlyList<NFT>> NftsFor(Address address) => Task.FromResult<IReadOnlyList<NFT>>([]);
     public virtual Task<IReadOnlyList<TezosTransaction>> RecentTransactionsFor(Address address, int limit) => Task.FromResult<IReadOnlyList<TezosTransaction>>([]);
     public virtual Task<Address?> ResolveDomain(string name) => Task.FromResult<Address?>(null);

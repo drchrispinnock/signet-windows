@@ -72,12 +72,25 @@ public sealed record TokenTransferRequest(Address To, IReadOnlyList<TokenTransfe
     /// <summary>At most this many tokens in one transfer (the bridge refuses more).</summary>
     public const int MaxTokens = 100;
 
+    /// <summary>Tezos Domains <c>update_record</c> calls, sent first (only the current owner may make them).</summary>
+    public IReadOnlyList<DomainRecordUpdate> Records { get; init; } = [];
+
+    /// <summary>As the bridge's <c>tokenTransferParams</c> reads the records (keys sorted).</summary>
+    public string RecordsJSON => "[" + string.Join(",", Records.Select(r => r.Json)) + "]";
+
+    /// <summary>
+    /// The arguments after the transfers that the bridge's estimate and send take: the tez (""
+    /// for none) and the records, each only when needed.
+    /// </summary>
+    public IReadOnlyList<string> ExtraBridgeArguments =>
+        Records.Count == 0 ? (TezMutez is { } tez ? [tez] : []) : [TezMutez ?? "", RecordsJSON];
+
     public bool IsBurn => To == BurnAddress;
     /// <summary>
     /// Operations in the group, as the approved limits must list them: one per FA2 contract and
     /// one per FA1.2 transfer, in the order they first appear, then the tez.
     /// </summary>
-    public int OperationCount => Contracts.Count + (TezMutez is null ? 0 : 1);
+    public int OperationCount => Records.Count + Contracts.Count + (TezMutez is null ? 0 : 1);
     public int Count => Transfers.Count;
     /// <summary>
     /// The contract of each token call, as the bridge builds them: an FA2 contract once, at its
@@ -103,12 +116,13 @@ public sealed record TokenTransferRequest(Address To, IReadOnlyList<TokenTransfe
             if (TezMutez is { } tez && !(Mutez.IsValid(tez) && tez != "0" && !tez.StartsWith('0') &&
                                          (long.TryParse(tez, out var v) ? v : long.MaxValue) <= 9_007_199_254_740_991)) return false;
             if (TezMutez is not null && IsBurn) return false;
-            return To.IsValidAccount && (Transfers.Count > 0 || TezMutez is not null) && Transfers.Count <= MaxTokens && Transfers.All(t => t.IsValid);
+            return To.IsValidAccount && (Transfers.Count > 0 || TezMutez is not null || Records.Count > 0) && Transfers.Count <= MaxTokens
+                && Transfers.All(t => t.IsValid) && Records.All(r => r.IsValid);
         }
     }
 
     /// <summary>The bridge's trailing <c>tezMutez</c> argument, when there is one.</summary>
-    internal object?[] BridgeArguments(params object?[] leading) => TezMutez is { } tez ? [.. leading, tez] : leading;
+    internal object?[] BridgeArguments(params object?[] leading) => [.. leading, .. ExtraBridgeArguments];
 
     /// <summary>As the bridge's <c>tokenTransferParams</c> reads the transfers (keys sorted).</summary>
     public string TransfersJSON => JsonSerializer.Serialize(Transfers.Select(t =>
@@ -118,8 +132,45 @@ public sealed record TokenTransferRequest(Address To, IReadOnlyList<TokenTransfe
         return row;
     }));
 
-    public bool Equals(TokenTransferRequest? other) => other is not null && To == other.To && Transfers.SequenceEqual(other.Transfers) && TezMutez == other.TezMutez;
+    public bool Equals(TokenTransferRequest? other) => other is not null && To == other.To && Transfers.SequenceEqual(other.Transfers) && TezMutez == other.TezMutez && Records.SequenceEqual(other.Records);
     public override int GetHashCode() => HashCode.Combine(To, Transfers.Count);
+}
+
+/// <summary>
+/// A Tezos Domains record change: <c>update_record</c> on the UpdateRecord proxy, as the bridge's
+/// <c>domainRecordCall</c> builds it. <c>Data</c> (key to hex bytes) replaces the record's data as a
+/// whole, so it carries the existing entries.
+/// </summary>
+public sealed record DomainRecordUpdate(string Proxy, string Name, string? Address, string Owner, IReadOnlyDictionary<string, string> Data)
+{
+    /// <summary>A record with no data.</summary>
+    public DomainRecordUpdate(string proxy, string name, string? address, string owner)
+        : this(proxy, name, address, owner, new Dictionary<string, string>()) { }
+
+    public bool IsValid =>
+        new Address(Proxy).IsContract && Name.Length is > 0 and <= 255 && Name == Name.ToLowerInvariant()
+        && new Address(Owner).IsValidAccount && (Address is null || new Address(Address).IsValidAccount)
+        && Data.Values.All(v => v.Length % 2 == 0 && v.All(char.IsAsciiHexDigitLower));
+
+    /// <summary>As Swift's <c>JSONEncoder</c> with sorted keys writes it: an absent address is left out.</summary>
+    public string Json
+    {
+        get
+        {
+            var members = new SortedDictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["data"] = new SortedDictionary<string, string>(Data.ToDictionary(e => e.Key, e => e.Value), StringComparer.Ordinal),
+                ["name"] = Name, ["owner"] = Owner, ["proxy"] = Proxy,
+            };
+            if (Address is not null) members["address"] = Address;
+            return JsonSerializer.Serialize(members);
+        }
+    }
+
+    public bool Equals(DomainRecordUpdate? other) =>
+        other is not null && Proxy == other.Proxy && Name == other.Name && Address == other.Address && Owner == other.Owner &&
+        Data.Count == other.Data.Count && Data.All(e => other.Data.TryGetValue(e.Key, out var v) && v == e.Value);
+    public override int GetHashCode() => HashCode.Combine(Proxy, Name, Address, Owner);
 }
 
 /// <summary>

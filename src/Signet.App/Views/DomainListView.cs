@@ -90,6 +90,11 @@ public static class DomainListView
         row.Children.Add(expiry);
 
         var menu = new MenuFlyout();
+        if (model.CanTransferDomain(domain))
+        {
+            AddItem(menu, "Transfer…", () => model.DomainOperation = domain);
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
         AddItem(menu, "Copy Name", () => Pasteboard.SetString(domain.Name));
         if (domain.Address is { } address) AddItem(menu, "Copy Address It Points To", () => Pasteboard.SetString(address.Value));
         if (domain.AppURL is { } url) AddItem(menu, "Open on Tezos Domains", () => _ = Windows.System.Launcher.LaunchUriAsync(url));

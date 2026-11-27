@@ -49,6 +49,53 @@ public sealed record TezosDomain(string Name, Address? Address, Address? Owner, 
 {
     public string Id => Name;
 
+    /// <summary>
+    /// The name's FA2 token in the Tezos Domains registry: second-level names only (null for a
+    /// subdomain, which changes hands through <c>update_record</c> instead).
+    /// </summary>
+    public int? TokenId { get; init; }
+    /// <summary>
+    /// The record's data (key to hex bytes), which <c>update_record</c> replaces as a whole, so a
+    /// transfer sends it back unchanged.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Data { get; init; } = new Dictionary<string, string>();
+
+    public bool IsExpired(DateTimeOffset? now = null) => Expires is { } expires && expires <= (now ?? DateTimeOffset.Now);
+
+    /// <summary>
+    /// Tezos Domains' mainnet contracts: the NameRegistry, whose FA2 <c>transfer</c> moves a
+    /// second-level name's token (and with it the ownership), and the UpdateRecord proxy.
+    /// </summary>
+    public const string Registry = "KT1GBZmSxmnKJXGMdMLbugPfLyUPmuLSMwKS";
+    public const string UpdateRecordProxy = "KT1H1MqmUM4aK9i1833EBmYCCEfkbt6ZdSBc";
+
+    /// <summary>
+    /// What hands this name from <c>owner</c> to <c>recipient</c>, or null when <c>owner</c> does not hold it
+    /// or it has expired. A second-level name moves as its FA2 token, which changes the owner
+    /// but not where the name points; with <c>pointAtRecipient</c> an <c>update_record</c> setting the
+    /// address to the recipient goes first (only the owner may make it). A subdomain has no
+    /// token and changes owner through <c>update_record</c> alone. The record's data is kept.
+    /// </summary>
+    public (IReadOnlyList<DomainRecordUpdate> Records, IReadOnlyList<TokenTransfer> Transfers)? TransferParts(
+        Address owner, Address recipient, bool pointAtRecipient, DateTimeOffset? now = null)
+    {
+        if (!IsOwnedBy(owner) || IsExpired(now) || owner == recipient) return null;
+        if (TokenId is { } tokenId)
+        {
+            var record = new DomainRecordUpdate(UpdateRecordProxy, Name, recipient.Value, owner.Value, Data);
+            return (pointAtRecipient ? [record] : [], [new TokenTransfer(Registry, tokenId.ToString(System.Globalization.CultureInfo.InvariantCulture), "1")]);
+        }
+        var target = pointAtRecipient ? recipient.Value : Address?.Value;
+        return ([new DomainRecordUpdate(UpdateRecordProxy, Name, target, recipient.Value, Data)], []);
+    }
+
+    // The data is part of the value.
+    public bool Equals(TezosDomain? other) =>
+        other is not null && Name == other.Name && Address == other.Address && Owner == other.Owner && Expires == other.Expires &&
+        IsReverseRecord == other.IsReverseRecord && TokenId == other.TokenId &&
+        Data.Count == other.Data.Count && Data.All(e => other.Data.TryGetValue(e.Key, out var v) && v == e.Value);
+    public override int GetHashCode() => HashCode.Combine(Name, Address, Owner, Expires);
+
     public bool IsOwnedBy(Address account) => Owner == account;
     public bool PointsAt(Address account) => Address == account;
 

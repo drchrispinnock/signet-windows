@@ -64,7 +64,7 @@ public sealed class TezosDomainsService(Uri endpoint, HttpClient? http = null)
 
     private async Task<string> FetchPage(Address address, string? ownedAfter, string? pointingAfter, bool owned, bool pointing)
     {
-        const string fields = "items { name address owner expiresAtUtc } pageInfo { hasNextPage endCursor }";
+        const string fields = "items { name address owner expiresAtUtc tokenId data { key rawValue } } pageInfo { hasNextPage endCursor }";
         const string order = "order: { field: NAME, direction: ASC }";
         var query = $$"""
             query($a: Address!, $s: String!, $ownedAfter: String, $pointingAfter: String, $owned: Boolean!, $pointing: Boolean!) {
@@ -85,7 +85,12 @@ public sealed class TezosDomainsService(Uri endpoint, HttpClient? http = null)
     }
 
     /// <summary>One name in the API's reply.</summary>
-    public sealed record ListItem(string? Name, string? Address, string? Owner, string? ExpiresAtUtc);
+    public sealed record ListItem(string? Name, string? Address, string? Owner, string? ExpiresAtUtc)
+    {
+        public int? TokenId { get; init; }
+        /// <summary>The record's data entries (key, hex bytes), as the API lists them.</summary>
+        public IReadOnlyList<(string? Key, string? RawValue)> Data { get; init; } = [];
+    }
 
     /// <summary>
     /// One page of the API's reply: its names, the cursor to each list's next page (<c>null</c> when
@@ -103,7 +108,11 @@ public sealed class TezosDomainsService(Uri endpoint, HttpClient? http = null)
         var payload = response["data"] as JsonObject;
         static IEnumerable<ListItem> ItemsOf(JsonNode? list) =>
             (list?["items"] as JsonArray ?? []).OfType<JsonObject>()
-                .Select(i => new ListItem(Str(i["name"]), Str(i["address"]), Str(i["owner"]), Str(i["expiresAtUtc"])));
+                .Select(i => new ListItem(Str(i["name"]), Str(i["address"]), Str(i["owner"]), Str(i["expiresAtUtc"]))
+                {
+                    TokenId = i["tokenId"] is JsonValue id && id.TryGetValue<int>(out var tokenId) ? tokenId : null,
+                    Data = (i["data"] as JsonArray ?? []).OfType<JsonObject>().Select(d => (Str(d["key"]), Str(d["rawValue"]))).ToList(),
+                });
         static string? Next(JsonNode? list) =>
             list?["pageInfo"]?["hasNextPage"] is JsonValue v && v.TryGetValue<bool>(out var more) && more ? Str(list["pageInfo"]?["endCursor"]) : null;
         return new Page([.. ItemsOf(payload?["owned"]), .. ItemsOf(payload?["pointing"])],
@@ -127,8 +136,11 @@ public sealed class TezosDomainsService(Uri endpoint, HttpClient? http = null)
             if (item.Name is not { Length: > 0 } name || byName.ContainsKey(name)) continue;
             DateTimeOffset? expires = DateTimeOffset.TryParse(item.ExpiresAtUtc, System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.AssumeUniversal, out var date) ? date : null;
+            var data = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, value) in item.Data)
+                if (key is not null && value is not null) data.TryAdd(key, value);
             byName[name] = new TezosDomain(name, item.Address is { } a ? new Address(a) : null, item.Owner is { } o ? new Address(o) : null,
-                                           expires, name == reverse);
+                                           expires, name == reverse) { TokenId = item.TokenId, Data = data };
         }
         return byName.Values.OrderBy(d => d.IsReverseRecord ? 0 : 1).ThenBy(d => d.Name, StringComparer.Ordinal).ToList();
     }

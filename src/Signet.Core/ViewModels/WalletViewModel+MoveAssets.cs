@@ -5,7 +5,8 @@ namespace Signet.ViewModels;
 
 /// <summary>
 /// Move assets: everything one of our accounts holds goes to another account in the list, tez,
-/// fungible tokens and NFTs, on Tezos and (with Layer 2 on) on Etherlink. Domains come later.
+/// fungible tokens, NFTs and (on mainnet) the Tezos Domains names it owns, pointed at the new
+/// account, on Tezos and (with Layer 2 on) on Etherlink.
 /// Each layer is one operation group, the token and NFT transfers first and the tez sweep last
 /// (<c>TokenTransferRequest.TezMutez</c>), under one signature, with the approved limits (S14) and
 /// bound to the context it was planned in (S31). A layer holding more than
@@ -31,6 +32,8 @@ public sealed partial class WalletViewModel
         public sealed class Baker(string alias) : MoveAssetsError($"“{alias}” is a registered baker, and a baker's account cannot be emptied. Nothing was moved.");
         public sealed class NftsUnknown(string layer, string reason)
             : MoveAssetsError($"Signet could not list every NFT on {layer} ({reason}), so it will not empty the account and leave them without tez for fees. Nothing was moved.");
+        public sealed class DomainsUnknown(string reason)
+            : MoveAssetsError($"Signet could not list the account's Tezos Domains names ({reason}), so it will not empty the account and leave them with no tez to move them later. Nothing was moved.");
         public sealed class CannotPayFees(string layer) : MoveAssetsError($"There is not enough tez on {layer} to pay for moving its NFTs. Nothing was moved.");
         public sealed class NothingToMove() : MoveAssetsError("There is nothing to move: no tez, tokens or NFTs that can be transferred.");
 
@@ -50,9 +53,12 @@ public sealed partial class WalletViewModel
         /// <param name="LeftBehind">NFTs whose metadata says they cannot be transferred; they stay behind.</param>
         /// <param name="Tokens">Fungible tokens moved, all of each.</param>
         /// <param name="TokensLeftBehind">Tokens whose exact balance the indexer did not give; they stay behind.</param>
+        /// <param name="Domains">Tezos Domains names moved, each pointed at the destination.</param>
+        /// <param name="DomainsLeftBehind">Names the account owns that have expired, and names that only point at it.</param>
         public sealed record Layer(int LayerNumber, string Name, Network Network, IChainService Chain, decimal Balance, decimal Tez,
                                    IReadOnlyList<NFT> Nfts, IReadOnlyList<NFT> LeftBehind, IReadOnlyList<AssetBalance> Tokens,
-                                   IReadOnlyList<AssetBalance> TokensLeftBehind, IReadOnlyList<Batch> Batches)
+                                   IReadOnlyList<AssetBalance> TokensLeftBehind, IReadOnlyList<TezosDomain> Domains,
+                                   IReadOnlyList<TezosDomain> DomainsLeftBehind, IReadOnlyList<Batch> Batches)
         {
             /// <summary>Fees and storage burn of every group on this layer.</summary>
             public decimal Cost => Batches.Sum(b => b.Estimate.Total);
@@ -107,10 +113,16 @@ public sealed partial class WalletViewModel
         }
         if (spendable > 0 && (await chain.DelegateInfoFor(source.Address)).Baker is not null) throw new MoveAssetsError.Baker(source.Alias);
         var l1Holdings = Holdings(await chain.PortfolioFor(source.Address), network.Name);
+        IReadOnlyList<TezosDomain> names = [];
+        if (network.TezosDomainsURL is not null)
+        {
+            try { names = await chain.TezosDomainsFor(source.Address) ?? []; }
+            catch (Exception e) { throw new MoveAssetsError.DomainsUnknown(e.Message); }
+        }
 
         var layers = new List<MoveAssetsPlan.Layer>();
         var notes = new List<string>();
-        if (await PlanLayer(1, network.Name, network, chain, source, destination.Address, spendable, l1Holdings.Nfts, l1Holdings.Tokens) is { } first) layers.Add(first);
+        if (await PlanLayer(1, network.Name, network, chain, source, destination.Address, spendable, l1Holdings.Nfts, l1Holdings.Tokens, names) is { } first) layers.Add(first);
 
         // Layer 2, while it is on and the source can use it.
         if (network.HasL2 && source.Address.IsUsableOnEtherlink && network.Layer2 is { } l2Network && Layer2Chain is { } l2Chain)
@@ -123,7 +135,7 @@ public sealed partial class WalletViewModel
             {
                 if (destination.Address.IsUsableOnEtherlink)
                 {
-                    if (await PlanLayer(2, name, l2Network, l2Chain, source, destination.Address, l2Spendable, l2.Nfts, l2.Tokens) is { } second) layers.Add(second);
+                    if (await PlanLayer(2, name, l2Network, l2Chain, source, destination.Address, l2Spendable, l2.Nfts, l2.Tokens, []) is { } second) layers.Add(second);
                 }
                 else
                 {
@@ -185,7 +197,7 @@ public sealed partial class WalletViewModel
     /// amount), then the amount is the spendable tez less every group's fee and storage burn.
     /// null when the layer holds nothing to move.
     /// </summary>
-    private static async Task<MoveAssetsPlan.Layer?> PlanLayer(int layer, string name, Network network, IChainService chain, Wallet source, Address destination, decimal spendable, IReadOnlyList<NFT> nfts, IReadOnlyList<AssetBalance> tokens)
+    private static async Task<MoveAssetsPlan.Layer?> PlanLayer(int layer, string name, Network network, IChainService chain, Wallet source, Address destination, decimal spendable, IReadOnlyList<NFT> nfts, IReadOnlyList<AssetBalance> tokens, IReadOnlyList<TezosDomain> domains)
     {
         var movable = nfts.Where(n => n.IsTransferable && n.Balance >= 1).ToList();
         var leftBehind = nfts.Where(n => !n.IsTransferable).ToList();
@@ -195,38 +207,52 @@ public sealed partial class WalletViewModel
             .ToList();
         var movedTokens = tokenTransfers.Select(pair => pair.Token).ToList();
         var tokensLeft = tokens.Where(token => token.RawAmount != "0" && !movedTokens.Contains(token)).ToList();
-        var transfers = tokenTransfers.Select(pair => pair.Transfer!).Concat(movable.Select(n => new TokenTransfer(n, (int)n.Balance))).ToList();
+        // Names the account owns, each handed over and pointed at the destination: the record
+        // updates must run while the account still owns them, so they all go in the first group.
+        var domainParts = domains
+            .Select(domain => (Domain: domain, Parts: domain.TransferParts(source.Address, destination, pointAtRecipient: true)))
+            .Where(pair => pair.Parts is not null)
+            .ToList();
+        var movedDomains = domainParts.Select(pair => pair.Domain).ToList();
+        var domainsLeft = domains.Where(d => !movedDomains.Contains(d)).ToList();
+        var records = domainParts.SelectMany(pair => pair.Parts!.Value.Records).ToList();
+        var transfers = tokenTransfers.Select(pair => pair.Transfer!)
+            .Concat(domainParts.SelectMany(pair => pair.Parts!.Value.Transfers))
+            .Concat(movable.Select(n => new TokenTransfer(n, (int)n.Balance)))
+            .ToList();
         var chunks = transfers.Chunk(TokenTransferRequest.MaxTokens).Select(c => (IReadOnlyList<TokenTransfer>)c.ToList()).ToList();
         if (chunks.Count == 0) chunks.Add([]);
         var spendableMutez = long.TryParse(Mutez.FromTez(spendable), out var s) ? s : 0;
-        if (spendableMutez <= 0 && transfers.Count == 0) return null;
+        if (spendableMutez <= 0 && transfers.Count == 0 && records.Count == 0) return null;
+        TokenTransferRequest Request(int index, string? tez = null) =>
+            new(destination, chunks[index], tez) { Records = index == 0 ? records : [] };
 
         var batches = new List<MoveAssetsPlan.Batch>();
-        foreach (var chunk in chunks.SkipLast(1))
+        for (var index = 0; index < chunks.Count - 1; index++)
         {
-            var request = new TokenTransferRequest(destination, chunk);
+            var request = Request(index);
             batches.Add(new(request, await chain.EstimateTokenTransfer(request, source)));
         }
-        var last = chunks[^1];
+        var lastIndex = chunks.Count - 1;
         decimal tez = 0;
         if (spendableMutez > 0)
         {
-            var priced = await chain.EstimateTokenTransfer(new TokenTransferRequest(destination, last, "1"), source);
+            var priced = await chain.EstimateTokenTransfer(Request(lastIndex, "1"), source);
             var cost = batches.Sum(b => b.Estimate.Total) + priced.Total;
             var amount = spendableMutez - (long.TryParse(Mutez.FromTez(cost), out var c) ? c : long.MaxValue);
             if (amount > 0)
             {
-                batches.Add(new(new TokenTransferRequest(destination, last, amount.ToString(System.Globalization.CultureInfo.InvariantCulture)), priced));
+                batches.Add(new(Request(lastIndex, amount.ToString(System.Globalization.CultureInfo.InvariantCulture)), priced));
                 tez = amount / Mutez.PerTez;
             }
         }
-        if (tez == 0 && last.Count > 0)
+        if (tez == 0 && (chunks[lastIndex].Count > 0 || (lastIndex == 0 && records.Count > 0)))
         {
-            var request = new TokenTransferRequest(destination, last);
+            var request = Request(lastIndex);
             batches.Add(new(request, await chain.EstimateTokenTransfer(request, source)));
         }
         if (batches.Count == 0) return null;
-        var plan = new MoveAssetsPlan.Layer(layer, name, network, chain, spendable, tez, movable, leftBehind, movedTokens, tokensLeft, batches);
+        var plan = new MoveAssetsPlan.Layer(layer, name, network, chain, spendable, tez, movable, leftBehind, movedTokens, tokensLeft, movedDomains, domainsLeft, batches);
         if (plan.Cost + tez > spendable) throw new MoveAssetsError.CannotPayFees(name);
         return plan;
     }
