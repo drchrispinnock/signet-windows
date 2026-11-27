@@ -86,7 +86,7 @@ public sealed partial class TransferNFTSheet : Sheet
     private bool IsBurn => operation.Kind == NFTOperation.OperationKind.Burn;
     private Wallet? Wallet => submitted?.Context.Wallet ?? model.SelectedWallet;
     private Network TokenNetwork => model.TokenNetwork(operation.Layer);
-    private bool NeedsPassphrase => Wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(Wallet);
     private bool SignsOnLedger => Wallet?.KeyKind == KeyKind.Ledger;
     private string TitleText =>
         (IsBurn ? "Burn " : "Transfer ") + (operation.Nfts.Count == 1 ? "NFT" : $"{operation.Nfts.Count} NFTs") + (operation.Layer == 2 ? $" on {Brand.L2}" : "");
@@ -179,10 +179,9 @@ public sealed partial class TransferNFTSheet : Sheet
             compose.Children.Add(suggestionList);
         }
         compose.Children.Add(costs);
-        if (NeedsPassphrase && Wallet is { } wallet)
+        if (Wallet is { KeyKind: KeyKind.Encrypted } wallet)
         {
-            compose.Children.Add(new TextBlock { Text = $"Password for “{wallet.Alias}”" });
-            compose.Children.Add(BoundPasswordBox(() => passphrase, value => passphrase = value, Render));
+            compose.Children.Add(PasswordField(model, wallet, () => passphrase, value => passphrase = value, Render));
         }
         if (!model.CanTransferTokens(operation.Layer))
             compose.Children.Add(Caution(operation.Layer == 2

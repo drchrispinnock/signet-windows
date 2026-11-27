@@ -99,6 +99,16 @@ public partial class App : Application
         // Shows the Scan QR code items while a camera is attached.
         var scanModel = model;
         cameraWatcher = new Services.CameraWatcher(window.DispatcherQueue, hasCamera => scanModel.HasCamera = hasCamera);
+        // Remembered passwords go when Windows suspends or the session is locked or disconnected
+        // (upstream: the Mac sleeping, its screens sleeping, the session resigning or the screen locking).
+        var queue = window.DispatcherQueue;
+        void Forget() => queue.TryEnqueue(scanModel.ForgetRememberedPassphrases);
+        Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) => { if (e.Mode == Microsoft.Win32.PowerModes.Suspend) Forget(); };
+        Microsoft.Win32.SystemEvents.SessionSwitch += (_, e) =>
+        {
+            if (e.Reason is Microsoft.Win32.SessionSwitchReason.SessionLock or Microsoft.Win32.SessionSwitchReason.ConsoleDisconnect
+                or Microsoft.Win32.SessionSwitchReason.RemoteDisconnect or Microsoft.Win32.SessionSwitchReason.SessionLogoff) Forget();
+        };
         // The daily update check (upstream starts Sparkle except under the test host). The preview
         // window leaves it alone unless it is pointed at a local test feed.
         if (!preview || Environment.GetEnvironmentVariable(Services.UpdaterService.SourceOverrideVariable) is { Length: > 0 })

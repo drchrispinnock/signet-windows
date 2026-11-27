@@ -49,7 +49,7 @@ public sealed partial class ProofOfPossessionSheet : Sheet
         Render();
     }
 
-    private bool NeedsPassphrase => wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(wallet);
 
     protected override void Validate() =>
         IsPrimaryButtonEnabled = proof is not null || !NeedsPassphrase || passphrase.Password.Length > 0;
@@ -79,11 +79,10 @@ public sealed partial class ProofOfPossessionSheet : Sheet
             PrimaryButtonText = "Done";
             CloseButtonText = "";
         }
-        else if (NeedsPassphrase && wallet is not null)
+        else if (wallet is { KeyKind: KeyKind.Encrypted })
         {
-            passphrase.Header = $"Password for “{wallet.Alias}”";
-            values.Children.Add(passphrase);
-            values.Children.Add(Note("The key is stored encrypted. Enter its password to sign the proof."));
+            values.Children.Add(PasswordField(model, wallet, passphrase, Validate));
+            if (NeedsPassphrase) values.Children.Add(Note("The key is stored encrypted. Enter its password to sign the proof."));
         }
         Validate();
     }

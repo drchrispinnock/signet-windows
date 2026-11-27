@@ -69,7 +69,7 @@ public sealed partial class TransferTokenSheet : Sheet
 
     private Wallet? Wallet => submitted?.Context.Wallet ?? model.SelectedWallet;
     private Network TokenNetwork => model.TokenNetwork(token.Layer);
-    private bool NeedsPassphrase => Wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(Wallet);
     private bool SignsOnLedger => Wallet?.KeyKind == KeyKind.Ledger;
     private string Symbol => token.Symbol.Length == 0 ? token.Name : token.Symbol;
 
@@ -119,10 +119,9 @@ public sealed partial class TransferTokenSheet : Sheet
         compose.Children.Add(recipientStatus);
         compose.Children.Add(suggestionList);
         compose.Children.Add(costs);
-        if (NeedsPassphrase && Wallet is { } wallet)
+        if (Wallet is { KeyKind: KeyKind.Encrypted } wallet)
         {
-            compose.Children.Add(new TextBlock { Text = $"Password for “{wallet.Alias}”" });
-            compose.Children.Add(BoundPasswordBox(() => passphrase, value => passphrase = value, Validate));
+            compose.Children.Add(PasswordField(model, wallet, () => passphrase, value => passphrase = value, Validate));
         }
         if (!model.CanTransferToken(token))
             compose.Children.Add(Caution(token.Layer == 2

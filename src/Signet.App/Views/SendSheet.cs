@@ -118,7 +118,13 @@ public sealed partial class SendSheet : Sheet
     /// <summary>A send for the side in use, on that side's chain service (never the other's).</summary>
     private SendViewModel MakeSend() =>
         new(sender, wallets, Context.Chain, Context.Spendable, (wallet, passphrase) => model.SigningKeyFor(wallet, passphrase), Context.ImplicitAccountsOnly,
-            (wallet, passphrase) => model.ProofOfPossession(wallet, passphrase));
+            (wallet, passphrase) => model.ProofOfPossession(wallet, passphrase))
+        {
+            RememberedPassphraseExpiry = model.RememberedPassphraseExpiryFor,
+        };
+
+    /// <summary>"Password remembered until …" in place of the field (Settings › Passwords).</summary>
+    private readonly TextBlock rememberedLine = new() { Style = (Style)Application.Current.Resources["SecondaryText"] };
 
     // ---- Step 1 ----------------------------------------------------------------------------------
 
@@ -285,6 +291,7 @@ public sealed partial class SendSheet : Sheet
             await send.Send();
         };
         confirm.Children.Add(passphraseRow);
+        confirm.Children.Add(rememberedLine);
         sending.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true });
         sending.Children.Add(sendingText);
         confirm.Children.Add(sending);
@@ -420,6 +427,9 @@ public sealed partial class SendSheet : Sheet
         if (isResult) RenderResult();
 
         passphraseRow.Visibility = isConfirm && send.NeedsPassphrase ? Visibility.Visible : Visibility.Collapsed;
+        var remembered = send.Sender.KeyKind == KeyKind.Encrypted ? send.RememberedPassphraseExpiry(send.Sender) : null;
+        rememberedLine.Text = remembered is { } until ? $"Password remembered until {until.LocalDateTime.ToString("t", System.Globalization.CultureInfo.CurrentCulture)}" : "";
+        rememberedLine.Visibility = isConfirm && remembered is not null ? Visibility.Visible : Visibility.Collapsed;
         sending.Visibility = step is SendViewModel.Step.Sending ? Visibility.Visible : Visibility.Collapsed;
         sendingText.Text = send.SignsOnLedger ? "Confirm on your Ledger…" : "Signing and sending…";
         ShowError(send.ErrorMessage);

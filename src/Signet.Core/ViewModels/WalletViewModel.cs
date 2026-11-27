@@ -68,6 +68,12 @@ public sealed partial class WalletViewModel : ObservableObject
     }
     private IReadOnlyList<Wallet> sessionWallets = [];
     private readonly SessionKeyStore sessionKeys = new();
+    /// <summary>Wallet passwords remembered for a few minutes (Settings › Passwords), memory only.</summary>
+    private readonly PassphraseCache passphraseCache = new();
+    /// <summary>Bumped whenever a remembered password appears or goes, so password fields redraw.</summary>
+    [ObservableProperty] private int passphraseCacheRevision;
+    /// <summary>Minutes a typed password is remembered (<c>PasswordCacheSettings</c>); tests pass their own.</summary>
+    private readonly Func<int> passwordCacheMinutes;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedWallet), nameof(CanExportSelectedKey), nameof(CanProveSelectedKey), nameof(CanRememberSelectedKey), nameof(CanGovern), nameof(CanGovernEtherlink), nameof(CanShield), nameof(EtherlinkVotesFor))]
@@ -673,8 +679,11 @@ public sealed partial class WalletViewModel : ObservableObject
         IMultisigService? multisig = null,
         IMultisigProposalStore? proposalStore = null,
         ILedgerService? ledger = null,
-        bool dappDiagnostics = false)
+        bool dappDiagnostics = false,
+        Func<int>? passwordCacheMinutes = null)
     {
+        this.passwordCacheMinutes = passwordCacheMinutes ?? (() => PasswordCacheSettings.Minutes());
+        passphraseCache.OnChange = () => PassphraseCacheRevision++;
         this.backupSettings = backupSettings;
         var factory = chainFactory ?? (_ => chain ?? new MockChainService());
         // File-backed mode: build both stores for the configured directory.
@@ -840,6 +849,7 @@ public sealed partial class WalletViewModel : ObservableObject
         var directory = PathUtility.Standardized(path);
         if (WalletDirectory is { } current && PathUtility.SamePath(directory, current)) return;
         walletDirectoryRevision = Guid.NewGuid();
+        passphraseCache.ForgetAll();
         directorySettings.Set(directory);
         (walletStore, stateStore) = storeFactory(directory);
         WalletDirectory = directory;
@@ -1149,6 +1159,7 @@ public sealed partial class WalletViewModel : ObservableObject
         // entries against the password-verified snapshot under the same lock as deletion.
         if (walletDirectoryRevision != revision) throw new WalletError.DirectoryChanged();
         store.Remove(wallet, snapshot);
+        passphraseCache.Forget(wallet.Address);
         try { Wallets = store.Load(); }
         catch (Exception) { Wallets = Wallets.Where(w => w.Id != wallet.Id).ToList(); }
         SelectAfterRemoval();
@@ -1171,6 +1182,7 @@ public sealed partial class WalletViewModel : ObservableObject
             await KeyImporter.Decrypt(snapshot.SecretKey, passphrase);
         }
         sessionKeys.Remove(snapshot);
+        passphraseCache.Forget(snapshot.Wallet.Address);
         SessionWallets = sessionKeys.Wallets;
         SelectAfterRemoval();
     }
@@ -1747,9 +1759,8 @@ public sealed partial class WalletViewModel : ObservableObject
 
     public SigningKey? SigningKeyFor(Wallet wallet, string? passphrase) => wallet.KeyKind switch
     {
-        KeyKind.Unencrypted or KeyKind.Encrypted => SoftwareSecret(wallet) is { } secretKey
-            ? new SigningKey.Secret(secretKey, wallet.KeyKind == KeyKind.Encrypted ? passphrase : null, wallet.Address)
-            : null,
+        KeyKind.Unencrypted => SoftwareSecret(wallet) is { } secretKey ? new SigningKey.Secret(secretKey, null, wallet.Address) : null,
+        KeyKind.Encrypted => SoftwareSecret(wallet) is { } encrypted ? EncryptedSigningKey(wallet, encrypted, passphrase) : null,
         KeyKind.Ledger => wallet.LedgerKey is { } key ? new SigningKey.Ledger(key, wallet.Address) : null,
         KeyKind.Airgap => wallet.PublicKey is { } publicKey && publicKey.StartsWith("edpk", StringComparison.Ordinal)
             ? new SigningKey.Airgap(publicKey, wallet.Address)
@@ -1759,6 +1770,61 @@ public sealed partial class WalletViewModel : ObservableObject
             : null,
         _ => null,
     };
+
+    /// <summary>
+    /// A typed password wins and, once found to open this key, is remembered; none typed falls
+    /// back to a remembered one, for this exact key only.
+    /// </summary>
+    private SigningKey.Secret EncryptedSigningKey(Wallet wallet, string encryptedKey, string? passphrase)
+    {
+        if (passphrase is { Length: > 0 } typed)
+        {
+            RememberIfCorrect(typed, wallet, encryptedKey);
+            return new SigningKey.Secret(encryptedKey, typed, wallet.Address);
+        }
+        return new SigningKey.Secret(encryptedKey, passphraseCache.PassphraseFor(wallet.Address, encryptedKey) ?? passphrase, wallet.Address);
+    }
+
+    // Remembered passwords (Settings › Passwords)
+
+    /// <summary>
+    /// Whether an operation from <c>wallet</c> must ask for its password: an encrypted key with no
+    /// password remembered for it.
+    /// </summary>
+    public bool NeedsPassphraseFor(Wallet? wallet) =>
+        wallet is { KeyKind: KeyKind.Encrypted } && RememberedPassphraseExpiryFor(wallet) is null;
+
+    /// <summary>When the password remembered for <c>wallet</c> expires, or null when none is.</summary>
+    public DateTimeOffset? RememberedPassphraseExpiryFor(Wallet wallet) =>
+        wallet.KeyKind == KeyKind.Encrypted ? passphraseCache.ExpiryFor(wallet.Address) : null;
+
+    public void ForgetRememberedPassphrase(Wallet wallet) => passphraseCache.Forget(wallet.Address);
+
+    /// <summary>
+    /// Wipes every remembered password: the setting changed, Windows slept or locked, or the
+    /// user asked.
+    /// </summary>
+    public void ForgetRememberedPassphrases() => passphraseCache.ForgetAll();
+
+    /// <summary>
+    /// Remembers <c>passphrase</c> once it is found to open <c>encryptedKey</c> (a wrong one is never
+    /// kept), for as long as the setting says when it was typed.
+    /// </summary>
+    private void RememberIfCorrect(string passphrase, Wallet wallet, string encryptedKey)
+    {
+        var minutes = passwordCacheMinutes();
+        if (minutes <= 0 || passphraseCache.PassphraseFor(wallet.Address, encryptedKey) == passphrase) return;
+        var importer = KeyImporter;
+        var typedAt = DateTimeOffset.Now;
+        _ = Check();
+
+        async Task Check()
+        {
+            try { await importer.Decrypt(encryptedKey, passphrase); }
+            catch (Exception) { return; }
+            passphraseCache.Store(passphrase, wallet.Address, encryptedKey, minutes, typedAt);
+        }
+    }
 
     /// <summary>
     /// Adds an account whose key is in AirGap Vault: its address and public key, with an

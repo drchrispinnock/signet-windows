@@ -89,7 +89,7 @@ public sealed partial class BakingSheet : Sheet
     }
 
     private DelegateInfo.BakerRecord? Baker => model.DelegateInfo?.Baker;
-    private bool NeedsPassphrase => wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(wallet);
     private bool SignsOnLedger => wallet?.KeyKind == KeyKind.Ledger;
     private bool CanOperate => wallet?.KeyKind.CanSign() == true;
     /// <summary>Quantumnet has no companion keys; consensus keys there may be tz6 (XMSS).</summary>
@@ -355,7 +355,7 @@ public sealed partial class BakingSheet : Sheet
         get
         {
             if (!ProofNeeded) return true;
-            if (ProvesFromOwnKey) return chosenKeyWallet!.KeyKind != KeyKind.Encrypted || keyPassphrase.Length > 0;
+            if (ProvesFromOwnKey) return !model.NeedsPassphraseFor(chosenKeyWallet) || keyPassphrase.Length > 0;
             return pastedProof.Trim().Length > 0;
         }
     }
@@ -408,8 +408,7 @@ public sealed partial class BakingSheet : Sheet
             {
                 if (w.KeyKind == KeyKind.Encrypted)
                 {
-                    proofArea.Children.Add(new TextBlock { Text = $"Password for “{w.Alias}” (to prove possession)" });
-                    proofArea.Children.Add(BoundPasswordBox(() => keyPassphrase, value => keyPassphrase = value, Validate));
+                    proofArea.Children.Add(PasswordField(model, w, () => keyPassphrase, value => keyPassphrase = value, Validate, $"Password for “{w.Alias}” (to prove possession)"));
                 }
                 else
                 {
@@ -470,10 +469,9 @@ public sealed partial class BakingSheet : Sheet
         }
         fee = new TextBlock { Text = estimate is { } known ? AssetBalance.Format(known.Fee, "tz") : "Estimating…" };
         Form.Children.Add(LabeledContent("Fee", fee));
-        if (NeedsPassphrase && wallet is not null)
+        if (wallet is { KeyKind: KeyKind.Encrypted })
         {
-            Form.Children.Add(new TextBlock { Text = $"Password for “{wallet.Alias}”" });
-            Form.Children.Add(BoundPasswordBox(() => passphrase, value => passphrase = value, Validate));
+            Form.Children.Add(PasswordField(model, wallet, () => passphrase, value => passphrase = value, Validate));
         }
         if (SignsOnLedger) Form.Children.Add(Note("Your Ledger will show this operation for approval."));
     }
@@ -493,7 +491,7 @@ public sealed partial class BakingSheet : Sheet
             if (PickedIsBLS)
             {
                 proof = ProvesFromOwnKey && chosenKeyWallet is { } keyWallet
-                    ? await model.ProofOfPossession(keyWallet, keyWallet.KeyKind == KeyKind.Encrypted ? keyPassphrase : null)
+                    ? await model.ProofOfPossession(keyWallet, model.NeedsPassphraseFor(keyWallet) ? keyPassphrase : null)
                     : pastedProof.Trim();
             }
             StartConfirm(role == KeyRole.Consensus

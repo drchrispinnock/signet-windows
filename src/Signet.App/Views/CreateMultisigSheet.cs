@@ -102,10 +102,9 @@ public sealed partial class CreateMultisigSheet : Sheet
             Form.Children.Add(LabeledContent("Paid by", paid));
         }
         Form.Children.Add(costRows);
-        if (NeedsPassphrase && payer is not null)
+        if (payer is { KeyKind: KeyKind.Encrypted })
         {
-            Form.Children.Add(new TextBlock { Text = $"Password for “{payer.Alias}”" });
-            Form.Children.Add(passphrase);
+            Form.Children.Add(PasswordField(model, payer, passphrase, Validate));
         }
         Form.Children.Add(summary);
 
@@ -123,7 +122,7 @@ public sealed partial class CreateMultisigSheet : Sheet
         Changed();
     }
 
-    private bool NeedsPassphrase => payer?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(payer);
     private bool SignsOnLedger => payer?.KeyKind == KeyKind.Ledger;
     private IReadOnlyList<string> Keys => signers.Select(s => s.Key).OfType<string>().ToList();
     private int Threshold => double.IsNaN(threshold.Value) ? 0 : (int)threshold.Value;

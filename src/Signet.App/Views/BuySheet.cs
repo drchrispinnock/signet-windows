@@ -74,7 +74,7 @@ public sealed partial class BuySheet : Sheet
     }
 
     private bool CanSign => wallet?.KeyKind.SignsMessages() == true;
-    private bool NeedsPassphrase => wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(wallet);
     private bool SignsOnLedger => wallet?.KeyKind == KeyKind.Ledger;
 
     private void Render()
@@ -170,10 +170,9 @@ public sealed partial class BuySheet : Sheet
         Form.Children.Add(pay);
         if (wallet is not null)
             Form.Children.Add(LabeledContent("Deliver to", new TextBlock { Text = wallet.Address.Value, Style = (Style)Application.Current.Resources["MonoText"], IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap }));
-        if (NeedsPassphrase && wallet is not null)
+        if (wallet is { KeyKind: KeyKind.Encrypted })
         {
-            Form.Children.Add(new TextBlock { Text = $"Password for “{wallet.Alias}”" });
-            Form.Children.Add(BoundPasswordBox(() => passphrase, value => passphrase = value, Validate));
+            Form.Children.Add(PasswordField(model, wallet, () => passphrase, value => passphrase = value, Validate));
             Form.Children.Add(Note($"Signet signs a short message with this key so {provider.Title()} knows the address is yours."));
         }
         else if (SignsOnLedger)

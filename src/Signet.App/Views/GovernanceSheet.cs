@@ -73,7 +73,7 @@ public sealed partial class GovernanceSheet : Sheet
         SetMode(new Mode.Overview());
     }
 
-    private bool NeedsPassphrase => wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(wallet);
     private bool SignsOnLedger => wallet?.KeyKind == KeyKind.Ledger;
 
     // ---- Modes -----------------------------------------------------------------------------------
@@ -289,10 +289,9 @@ public sealed partial class GovernanceSheet : Sheet
                 break;
         }
         Form.Children.Add(LabeledContent("Fee", new TextBlock { Text = "None (voting operations are free)" }));
-        if (NeedsPassphrase && wallet is not null)
+        if (wallet is { KeyKind: KeyKind.Encrypted })
         {
-            Form.Children.Add(new TextBlock { Text = $"Password for “{wallet.Alias}”" });
-            Form.Children.Add(BoundPasswordBox(() => passphrase, value => passphrase = value, Validate));
+            Form.Children.Add(PasswordField(model, wallet, () => passphrase, value => passphrase = value, Validate));
         }
         if (SignsOnLedger) Form.Children.Add(Note("Your Ledger will show this operation for approval."));
     }

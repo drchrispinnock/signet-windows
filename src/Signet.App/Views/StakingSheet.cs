@@ -77,7 +77,7 @@ public sealed partial class StakingSheet : Sheet
         SetMode(new Mode.Overview());
     }
 
-    private bool NeedsPassphrase => wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(wallet);
     private bool CanOperate => wallet?.KeyKind.CanSign() == true;
     private bool SignsOnLedger => wallet?.KeyKind == KeyKind.Ledger;
     private DelegateInfo? Info => model.DelegateInfo;
@@ -268,10 +268,9 @@ public sealed partial class StakingSheet : Sheet
         if (operation is StakingOperation.Unstake unstake) Form.Children.Add(LabeledContent("Amount", new TextBlock { Text = AssetBalance.Format(unstake.Amount, "tz") }));
         fee.Text = estimate is { } known ? AssetBalance.Format(known.Fee, "tz") : "Estimating…";
         Form.Children.Add(LabeledContent("Fee", fee));
-        if (NeedsPassphrase && wallet is not null)
+        if (wallet is { KeyKind: KeyKind.Encrypted })
         {
-            Form.Children.Add(new TextBlock { Text = $"Password for “{wallet.Alias}”" });
-            Form.Children.Add(passphrase);
+            Form.Children.Add(PasswordField(model, wallet, passphrase, Validate));
         }
         if (SignsOnLedger) Form.Children.Add(Note("Your Ledger will show this operation for approval."));
     }

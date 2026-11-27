@@ -78,7 +78,7 @@ public sealed partial class SubmitMultisigSheet : Sheet
 
     private MultisigProposal? Proposal => proposals.FirstOrDefault(p => p.Id == proposalID);
     private Wallet? Submitter => submitterPicker.SelectedIndex >= 0 ? submitters[submitterPicker.SelectedIndex] : null;
-    private bool NeedsPassphrase => Submitter?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(Submitter);
     private bool SignsOnLedger => Submitter?.KeyKind == KeyKind.Ledger;
 
     protected override void Validate()
@@ -139,10 +139,9 @@ public sealed partial class SubmitMultisigSheet : Sheet
                 : new ProgressRing { Width = 16, Height = 16, IsActive = true }));
         else
             details.Children.Add(Note($"{proposal.Missing} more signature{(proposal.Missing == 1 ? "" : "s")} needed before this can be submitted."));
-        if (NeedsPassphrase && Submitter is { } submitter)
+        if (Submitter is { KeyKind: KeyKind.Encrypted } submitter)
         {
-            details.Children.Add(new TextBlock { Text = $"Password for “{submitter.Alias}”" });
-            details.Children.Add(passphrase);
+            details.Children.Add(PasswordField(model, submitter, passphrase, Validate));
         }
         details.Children.Add(Note("The submitting account pays the fee; the multisig does the rest. Signatures are checked against the multisig's keys before anything is sent."));
         Validate();

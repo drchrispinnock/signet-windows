@@ -85,7 +85,7 @@ public sealed partial class ReceiveSheet : Sheet
 
     private string? Address => side == ChainSide.Tezos ? wallet.Address.Value : alias is AliasState.Linked linked ? linked.Evm : null;
 
-    private bool NeedsPassphrase => wallet.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model?.NeedsPassphraseFor(wallet) ?? wallet.KeyKind == KeyKind.Encrypted;
 
     private void Render()
     {
@@ -173,13 +173,12 @@ public sealed partial class ReceiveSheet : Sheet
                         Style = (Style)Application.Current.Resources["AccentButtonStyle"], HorizontalAlignment = HorizontalAlignment.Center,
                         IsEnabled = unlinked.Fee is not null && !(NeedsPassphrase && passphrase.Length == 0),
                     };
-                    if (NeedsPassphrase)
+                    if (wallet.KeyKind == KeyKind.Encrypted && model is not null)
                     {
-                        var box = BoundPasswordBox(() => passphrase, value => passphrase = value,
-                                                   () => link.IsEnabled = unlinked.Fee is not null && passphrase.Length > 0);
-                        box.PlaceholderText = $"Password for {wallet.Alias}";
-                        box.MaxWidth = 260;
-                        stack.Children.Add(box);
+                        var field = PasswordField(model, wallet, () => passphrase, value => passphrase = value,
+                                                  () => link.IsEnabled = unlinked.Fee is not null && !(NeedsPassphrase && passphrase.Length == 0));
+                        field.MaxWidth = 320;
+                        stack.Children.Add(field);
                     }
                     if (unlinked.Problem is { } problem) stack.Children.Add(new TextBlock { Text = problem, Style = (Style)Application.Current.Resources["CautionText"], TextAlignment = TextAlignment.Center });
                     link.Click += async (_, _) => await Link();

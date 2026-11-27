@@ -97,6 +97,7 @@ public sealed partial class SettingsView : Sheet
             Form.Children.Add(Note("The wallet files are copied here on every launch and after any key is created or renamed. Automatic copies are skipped when nothing has changed; Back Up Now always writes one. Only the newest generations are kept."));
         }
 
+        PasswordsSection();
         NftSection();
         UpdatesSection();
         ExperimentalSection();
@@ -112,6 +113,47 @@ public sealed partial class SettingsView : Sheet
             updater.PropertyChanged -= UpdaterChanged;
         };
         Update();
+    }
+
+    // ---- Passwords (upstream's passwordsSection) -----------------------------------------------------
+
+    /// <summary>How long a wallet password, once typed and found to be right, is remembered.</summary>
+    private void PasswordsSection()
+    {
+        Form.Children.Add(new SectionHeader("Passwords"));
+        var minutes = new NumberBox
+        {
+            Header = "Remember passwords (minutes)", Minimum = PasswordCacheSettings.MinMinutes, Maximum = PasswordCacheSettings.MaxMinutes,
+            Value = PasswordCacheSettings.Minutes(), SmallChange = 1, LargeChange = 5,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 180,
+        };
+        var shown = new TextBlock { Style = (Style)Application.Current.Resources["SecondaryText"], VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 6) };
+        var note = Note("");
+        void Describe()
+        {
+            var value = PasswordCacheSettings.Minutes();
+            shown.Text = value == 0 ? "Never" : value == 1 ? "1 minute" : $"{value} minutes";
+            note.Text = value == 0
+                ? "Every operation from an encrypted account asks for its password."
+                : $"Once you type an account's password and it opens the key, Signet keeps it in memory for {value} minute{(value == 1 ? "" : "s")} and does not ask again. It is never written to disk, and it is forgotten when the time is up, when Windows sleeps or is locked, or when Signet quits. Exporting a key and forgetting an account always ask.";
+        }
+        minutes.ValueChanged += (_, args) =>
+        {
+            if (double.IsNaN(args.NewValue)) { minutes.Value = PasswordCacheSettings.Minutes(); return; }
+            var value = (int)Math.Clamp(Math.Round(args.NewValue), PasswordCacheSettings.MinMinutes, PasswordCacheSettings.MaxMinutes);
+            if (value == PasswordCacheSettings.Minutes()) return;
+            UserDefaults.Standard.Set(PasswordCacheSettings.Key, value);
+            // A change of the setting forgets what is remembered (upstream's onChange).
+            model.ForgetRememberedPassphrases();
+            Describe();
+        };
+        Describe();
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        row.Children.Add(minutes);
+        row.Children.Add(shown);
+        Form.Children.Add(row);
+        Form.Children.Add(note);
+        Form.Children.Add(MakeButton("Forget remembered passwords", model.ForgetRememberedPassphrases));
     }
 
     // ---- NFTs (upstream's nftSection) ----------------------------------------------------------------

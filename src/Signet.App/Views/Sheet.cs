@@ -235,6 +235,72 @@ public abstract partial class Sheet : ContentDialog
         return box;
     }
 
+    /// <summary>
+    /// Upstream's <c>PasswordField</c>: the password field of a sheet that signs with an encrypted key
+    /// (its title above a fresh field bound to a string), or, while a password for this key is
+    /// remembered (Settings › Passwords), a line saying until when, with a Forget button that
+    /// brings the field back. <c>changed</c> runs when the text or the remembered state changes.
+    /// </summary>
+    protected static StackPanel PasswordField(ViewModels.WalletViewModel model, Models.Wallet wallet, Func<string> get, Action<string> set,
+                                              Action? changed = null, string? label = null) =>
+        PasswordFieldHost(model, wallet, () => BoundPasswordBox(get, set, changed), changed, label);
+
+    /// <summary>
+    /// <c>PasswordField</c> around a sheet's own long-lived <c>PasswordBox</c>: the box is taken out of any
+    /// earlier host before it is shown (never move one control between parents while it has one).
+    /// </summary>
+    protected static StackPanel PasswordField(ViewModels.WalletViewModel model, Models.Wallet wallet, PasswordBox box,
+                                              Action? changed = null, string? label = null) =>
+        PasswordFieldHost(model, wallet, () =>
+        {
+            if (box.Parent is Panel parent) parent.Children.Remove(box);
+            return box;
+        }, changed, label);
+
+    private static StackPanel PasswordFieldHost(ViewModels.WalletViewModel model, Models.Wallet wallet, Func<PasswordBox> field, Action? changed, string? label)
+    {
+        var host = new StackPanel { Spacing = 6 };
+        var title = label ?? $"Password for “{wallet.Alias}”";
+        void Show()
+        {
+            host.Children.Clear();
+            if (model.RememberedPassphraseExpiryFor(wallet) is { } expires)
+            {
+                var row = new Grid { ColumnSpacing = 12 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+                var remembered = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                remembered.Children.Add(new FontIcon { Glyph = "", FontSize = 14, Foreground = Secondary, VerticalAlignment = VerticalAlignment.Center });
+                remembered.Children.Add(new TextBlock
+                {
+                    Text = $"Remembered until {expires.LocalDateTime.ToString("t", System.Globalization.CultureInfo.CurrentCulture)}",
+                    Foreground = Secondary, VerticalAlignment = VerticalAlignment.Center,
+                });
+                var forget = new Button { Content = "Forget", Padding = new Thickness(8, 2, 8, 2) };
+                forget.Click += (_, _) => model.ForgetRememberedPassphrase(wallet);
+                remembered.Children.Add(forget);
+                Grid.SetColumn(remembered, 1);
+                row.Children.Add(remembered);
+                host.Children.Add(row);
+            }
+            else
+            {
+                host.Children.Add(new TextBlock { Text = title });
+                host.Children.Add(field());
+            }
+        }
+        void ModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(ViewModels.WalletViewModel.PassphraseCacheRevision)) return;
+            host.DispatcherQueue?.TryEnqueue(() => { Show(); changed?.Invoke(); });
+        }
+        model.PropertyChanged += ModelChanged;
+        host.Unloaded += (_, _) => model.PropertyChanged -= ModelChanged;
+        Show();
+        return host;
+    }
+
     /// <summary>Upstream's <c>Label(…, systemImage: "checkmark.seal.fill").foregroundStyle(.green)</c>.</summary>
     protected static Grid Success(string text) => Label(text, "", "SystemFillColorSuccessBrush");
 

@@ -330,8 +330,7 @@ public sealed partial class DAppRequestSheet : Sheet
     {
         if (dapps.WalletFor(source) is { KeyKind: KeyKind.Encrypted } wallet)
         {
-            body.Children.Add(new TextBlock { Text = $"Password for “{wallet.Alias}”" });
-            body.Children.Add(passphrase);
+            body.Children.Add(PasswordField(model, wallet, passphrase, Validate));
         }
     }
 
@@ -342,7 +341,7 @@ public sealed partial class DAppRequestSheet : Sheet
         _ => null,
     };
 
-    private bool NeedsPassphrase => SourceWallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(SourceWallet);
 
     /// <summary>The network whose Layer 2 this request is for while that Layer 2 is turned off.</summary>
     private Network? Layer2Off => request switch

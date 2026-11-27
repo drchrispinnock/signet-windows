@@ -52,7 +52,7 @@ public sealed partial class MoveAssetsSheet : Sheet
     private Wallet? Source => plan?.Source ?? model.MoveSources.FirstOrDefault(w => w.Id == sourceID);
     private Wallet? Destination => plan?.Destination ?? model.MoveDestinations(Source).FirstOrDefault(w => w.Id == destinationID);
     private bool DestinationHoldsKey => Destination is not { } destination || WalletViewModel.HoldsKey(destination);
-    private bool NeedsPassphrase => Source?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(Source);
     private bool SignsOnLedger => Source?.KeyKind == KeyKind.Ledger;
 
     // ---- Steps -----------------------------------------------------------------------------------
@@ -184,10 +184,9 @@ public sealed partial class MoveAssetsSheet : Sheet
                 Form.Children.Add(Group(section));
             }
             foreach (var note in p.Notes) Form.Children.Add(Caution(note));
-            if (NeedsPassphrase && Source is { } source)
+            if (Source is { KeyKind: KeyKind.Encrypted } source)
             {
-                Form.Children.Add(new TextBlock { Text = $"Password for “{source.Alias}”" });
-                Form.Children.Add(BoundPasswordBox(() => passphrase, value => passphrase = value, Validate));
+                Form.Children.Add(PasswordField(model, source, () => passphrase, value => passphrase = value, Validate));
             }
             Form.Children.Add(Note($"“{p.Source.Alias}” is left empty, apart from a little tez the fee estimate may have kept back."));
         }

@@ -52,10 +52,9 @@ public sealed partial class ShieldSheet : Sheet
         compose.Children.Add(costs);
         compose.Children.Add(Note("The tez leave this account on Tezos into a deposit pool on the TzEL rollup that only this wallet can claim, and are then shielded into a note of yours. The rollup's fee is set at shield time; the shielded amount can differ slightly if it changes."));
         compose.Children.Add(Note("The shielded spending key is a separate random key kept unencrypted in the wallet directory and its backups, even when this account's own key has a password. The proof of each shield, unshield and transfer is made by the proving service, which sees that transaction's private details."));
-        if (NeedsPassphrase && model.SelectedWallet is { } w)
+        if (model.SelectedWallet is { KeyKind: KeyKind.Encrypted } w)
         {
-            compose.Children.Add(new TextBlock { Text = $"Password for “{w.Alias}”" });
-            compose.Children.Add(BoundPasswordBox(() => passphrase, value => passphrase = value, Render));
+            compose.Children.Add(PasswordField(model, w, () => passphrase, value => passphrase = value, Render));
         }
         compose.Children.Add(notices);
         compose.Children.Add(pending);
@@ -74,7 +73,7 @@ public sealed partial class ShieldSheet : Sheet
 
     private Wallet? Wallet => submitted?.Context.Wallet ?? model.SelectedWallet;
     private Network Network => submitted?.Context.Network ?? model.Network;
-    private bool NeedsPassphrase => Wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(Wallet);
     private bool SignsOnLedger => Wallet?.KeyKind == KeyKind.Ledger;
     private decimal? Spendable => model.TezBalance?.Spendable;
     private bool TokenIsSet => model.ShieldedOperatorTokenIsSet(model.Network);

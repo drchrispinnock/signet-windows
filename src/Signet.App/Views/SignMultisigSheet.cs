@@ -127,7 +127,7 @@ public sealed partial class SignMultisigSheet : Sheet
     private Address DestinationAddress => new(destination.Text.Trim());
     private Address BakerAddress => new(baker.Text.Trim());
     private Wallet? Signer => signerPicker.SelectedIndex >= 0 && signerPicker.SelectedIndex < signers.Count ? signers[signerPicker.SelectedIndex] : null;
-    private bool NeedsPassphrase => Signer?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(Signer);
     private bool SignsOnLedger => Signer?.KeyKind == KeyKind.Ledger;
 
     /// <summary>What the form describes, when it is complete.</summary>
@@ -215,10 +215,9 @@ public sealed partial class SignMultisigSheet : Sheet
     private void DrawPassphrase()
     {
         passphraseArea.Children.Clear();
-        if (NeedsPassphrase && Signer is { } signer)
+        if (Signer is { KeyKind: KeyKind.Encrypted } signer)
         {
-            passphraseArea.Children.Add(new TextBlock { Text = $"Password for “{signer.Alias}”" });
-            passphraseArea.Children.Add(passphrase);
+            passphraseArea.Children.Add(PasswordField(model, signer, passphrase, Validate));
         }
     }
 

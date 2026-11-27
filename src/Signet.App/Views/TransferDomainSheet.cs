@@ -69,7 +69,7 @@ public sealed partial class TransferDomainSheet : Sheet
     }
 
     private Wallet? Wallet => submitted?.Context.Wallet ?? model.SelectedWallet;
-    private bool NeedsPassphrase => Wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(Wallet);
     private bool SignsOnLedger => Wallet?.KeyKind == KeyKind.Ledger;
     private bool IsSubdomain => domain.TokenId is null;
 
@@ -106,10 +106,9 @@ public sealed partial class TransferDomainSheet : Sheet
             compose.Children.Add(Note("A subdomain has no token of its own: its record is given to the new owner directly. Its parent's owner can still change it."));
         compose.Children.Add(reverseNote);
         compose.Children.Add(costs);
-        if (NeedsPassphrase && Wallet is { } wallet)
+        if (Wallet is { KeyKind: KeyKind.Encrypted } wallet)
         {
-            compose.Children.Add(new TextBlock { Text = $"Password for “{wallet.Alias}”" });
-            compose.Children.Add(BoundPasswordBox(() => passphrase, value => passphrase = value, Validate));
+            compose.Children.Add(PasswordField(model, wallet, () => passphrase, value => passphrase = value, Validate));
         }
     }
 

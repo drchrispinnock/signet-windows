@@ -95,7 +95,7 @@ public sealed partial class BridgeSheet : Sheet
 
     private Wallet? Wallet => submitted?.Context.Wallet ?? model.SelectedWallet;
     private Network Network => submitted?.Context.Network ?? model.Network;
-    private bool NeedsPassphrase => Wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(Wallet);
     private bool SignsOnLedger => Wallet?.KeyKind == KeyKind.Ledger;
     private decimal? Spendable => model.TezBalance?.Spendable;
     private AssetBalance? Etherlink => model.Assets.FirstOrDefault(a => a.Kind is AssetBalance.AssetKind.Etherlink);
@@ -156,8 +156,7 @@ public sealed partial class BridgeSheet : Sheet
         compose.Children.Add(LabeledContent("Amount", amountRow));
         compose.Children.Add(exceeds);
         compose.Children.Add(directionPanel);
-        passphraseRow.Children.Add(new TextBlock { Text = $"Password for “{Wallet?.Alias}”" });
-        passphraseRow.Children.Add(passphrase);
+        if (Wallet is { } owner) passphraseRow.Children.Add(PasswordField(model, owner, passphrase, Validate));
         compose.Children.Add(passphraseRow);
         compose.Children.Add(cannotBridge);
     }
@@ -193,7 +192,7 @@ public sealed partial class BridgeSheet : Sheet
         arrow.IsEnabled = amountText.IsEnabled = step is Step.Compose;
         exceeds.Visibility = ExceedsBalance ? Visibility.Visible : Visibility.Collapsed;
         RenderDirection();
-        passphraseRow.Visibility = DirectionAvailable && NeedsPassphrase && step is not Step.Done ? Visibility.Visible : Visibility.Collapsed;
+        passphraseRow.Visibility = DirectionAvailable && Wallet?.KeyKind == KeyKind.Encrypted && step is not Step.Done ? Visibility.Visible : Visibility.Collapsed;
         passphrase.IsEnabled = step is Step.Compose;
         cannotBridge.Visibility = model.CanBridge || step is not Step.Compose ? Visibility.Collapsed : Visibility.Visible;
 

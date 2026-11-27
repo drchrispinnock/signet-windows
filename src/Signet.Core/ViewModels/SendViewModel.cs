@@ -86,7 +86,9 @@ public sealed partial class SendViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Amount), nameof(CanProceed))] private string amountText = "";
     /// <summary>Password for an encrypted sender key; asked for on the confirm step.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanProceed))] private string passphrase = "";
-    public bool NeedsPassphrase => Sender.KeyKind == KeyKind.Encrypted;
+    public bool NeedsPassphrase => Sender.KeyKind == KeyKind.Encrypted && RememberedPassphraseExpiry(Sender) is null;
+    /// <summary>Until when a password is remembered for an account (Settings › Passwords), if it is; the model's answer.</summary>
+    public Func<Wallet, DateTimeOffset?> RememberedPassphraseExpiry { get; set; } = _ => null;
     /// <summary>
     /// The estimate needs the sender's proof of possession (an unrevealed tz4 account) and the
     /// key is encrypted, so the password is asked for on the compose step already.

@@ -75,7 +75,7 @@ public sealed partial class UnshieldSheet : Sheet
     private Wallet? Wallet => submitted?.Context.Wallet ?? model.SelectedWallet;
     private Network Network => submitted?.Context.Network ?? model.Network;
     private bool TokenIsSet => model.ShieldedOperatorTokenIsSet(model.Network);
-    private bool NeedsPassphrase => Wallet?.KeyKind == KeyKind.Encrypted;
+    private bool NeedsPassphrase => model.NeedsPassphraseFor(Wallet);
     private bool SignsOnLedger => Wallet?.KeyKind == KeyKind.Ledger;
     private string TrimmedRecipient => recipient.Trim();
 
@@ -177,12 +177,12 @@ public sealed partial class UnshieldSheet : Sheet
                 var confirm = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
                 confirm.Children.Add(new TextBlock { Text = $"Tezos fee {ShieldSheet.Tez(pending.Estimate.Fee)}", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
                 Button go = null!;
-                if (NeedsPassphrase && Wallet is { } wallet)
+                if (Wallet is { KeyKind: KeyKind.Encrypted } wallet)
                 {
-                    var box = BoundPasswordBox(() => executionPassphrase, value => executionPassphrase = value, () => go.IsEnabled = executionPassphrase.Length > 0);
-                    box.PlaceholderText = $"Password for “{wallet.Alias}”";
-                    box.Width = 200;
-                    confirm.Children.Add(box);
+                    var field = PasswordField(model, wallet, () => executionPassphrase, value => executionPassphrase = value,
+                                              () => go.IsEnabled = !(NeedsPassphrase && executionPassphrase.Length == 0));
+                    field.Width = 260;
+                    confirm.Children.Add(field);
                 }
                 go = MakeButton("Confirm", () => _ = Execute(pending), !(NeedsPassphrase && executionPassphrase.Length == 0));
                 go.Style = (Style)Application.Current.Resources["AccentButtonStyle"];

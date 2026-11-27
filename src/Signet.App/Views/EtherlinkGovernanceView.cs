@@ -193,10 +193,9 @@ public sealed partial class GovernanceSheet
         if (model.EtherlinkGovernanceContract(process) is { } contract) Form.Children.Add(LabeledContent("Contract", Mono(contract.Value)));
         etherlinkFee = LabeledContent("Fee", FeeContent());
         Form.Children.Add(etherlinkFee);
-        if (NeedsPassphrase && wallet is not null)
+        if (wallet is { KeyKind: KeyKind.Encrypted })
         {
-            Form.Children.Add(new TextBlock { Text = $"Password for “{wallet.Alias}”" });
-            Form.Children.Add(BoundPasswordBox(() => passphrase, value => passphrase = value, Validate));
+            Form.Children.Add(PasswordField(model, wallet, () => passphrase, value => passphrase = value, Validate));
         }
         if (SignsOnLedger) Form.Children.Add(Note("Your Ledger will show this operation for approval."));
     }
