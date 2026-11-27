@@ -53,5 +53,7 @@
     <!-- Help: the book's Getting Started chapter and its screenshots (GettingStartedWindow), as upstream bundles them. -->
     <Content Include="..\..\upstream\manuscript\110-starting.md" Link="Book\110-starting.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\upstream\manuscript\resources\110\**" Link="Book\110\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The chapter also shows the Networks sheet from chapter 120's pictures (upstream 05d8714). -->
+    <Content Include="..\..\upstream\manuscript\resources\120\**" Link="Book\120\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

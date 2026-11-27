@@ -89,6 +89,7 @@ public class GettingStartedTests
         foreach (var picture in pictures)
             Assert.True(File.Exists(Path.Combine(manuscript, "resources", picture)), picture);
         var project = File.ReadAllText(Path.Combine(TestSupport.RepositoryRoot, "src", "Signet.App", "Signet.App.csproj"));
-        Assert.Contains(@"upstream\manuscript\resources\110\**", project);
+        foreach (var folder in pictures.Select(p => p.Split('/')[0]).Distinct())
+            Assert.Contains($@"upstream\manuscript\resources\{folder}\**", project);
     }
 }
