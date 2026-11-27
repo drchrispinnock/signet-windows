@@ -53,7 +53,7 @@ public abstract class TestChainService : IChainService
     public virtual Task<SentOperation> SendOutboxExecution(Wallet wallet, SigningKey signer, OutboxExecution execution, OperationLimits limits) =>
         Task.FromResult(new SentOperation("ooOutbox"));
     public virtual Task<TokenTransferEstimate> EstimateTokenTransfer(TokenTransferRequest request, Wallet wallet) =>
-        Task.FromResult(new TokenTransferEstimate(0.001m, 0, new BatchLimits([new BatchLimits.Operation("1000", 0, 0)])));
+        Task.FromResult(new TokenTransferEstimate(0.001m, 0, new BatchLimits(Enumerable.Range(0, request.OperationCount).Select(_ => new BatchLimits.Operation("1000", 0, 0)).ToList())));
     public virtual Task<SentOperation> SendTokenTransfer(TokenTransferRequest request, Wallet wallet, SigningKey signer, BatchLimits limits) =>
         Task.FromResult(new SentOperation("ooTest"));
     public virtual Task<EtherlinkGovernance.State> EtherlinkGovernanceState(Address contract, Address address) => Task.FromResult(new EtherlinkGovernance.State(contract));

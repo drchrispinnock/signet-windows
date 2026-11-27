@@ -27,7 +27,11 @@ public sealed record TokenTransfer(
 /// makes one FA2 <c>transfer</c> call per contract (<c>Contracts</c>, in order of first appearance).
 /// A burn is the same request to <c>BurnAddress</c>.
 /// </summary>
-public sealed record TokenTransferRequest(Address To, IReadOnlyList<TokenTransfer> Transfers)
+/// <param name="TezMutez">
+/// Move Assets: a tez transfer of this many mutez to <c>To</c>, sent last in the same group, so
+/// the tokens and the account's tez go under one signature. null for a plain token transfer.
+/// </param>
+public sealed record TokenTransferRequest(Address To, IReadOnlyList<TokenTransfer> Transfers, string? TezMutez = null)
 {
     /// <summary>The address marketplaces burn to: no key hashes to it, so tokens sent there never move again.</summary>
     public static readonly Address BurnAddress = new("tz1burnburnburnburnburnburnburjAYjjX");
@@ -35,16 +39,30 @@ public sealed record TokenTransferRequest(Address To, IReadOnlyList<TokenTransfe
     public const int MaxTokens = 100;
 
     public bool IsBurn => To == BurnAddress;
+    /// <summary>Operations in the group, as the approved limits must list them: one per contract, then the tez.</summary>
+    public int OperationCount => Contracts.Count + (TezMutez is null ? 0 : 1);
     public int Count => Transfers.Count;
     /// <summary>The contracts called, one operation each, in the order they first appear.</summary>
     public IReadOnlyList<string> Contracts => Transfers.Select(t => t.Contract).Distinct().ToList();
-    public bool IsValid => To.IsValidAccount && Transfers.Count is > 0 and <= MaxTokens && Transfers.All(t => t.IsValid);
+    public bool IsValid
+    {
+        get
+        {
+            if (TezMutez is { } tez && !(Mutez.IsValid(tez) && tez != "0" && !tez.StartsWith('0') &&
+                                         (long.TryParse(tez, out var v) ? v : long.MaxValue) <= 9_007_199_254_740_991)) return false;
+            if (TezMutez is not null && IsBurn) return false;
+            return To.IsValidAccount && (Transfers.Count > 0 || TezMutez is not null) && Transfers.Count <= MaxTokens && Transfers.All(t => t.IsValid);
+        }
+    }
+
+    /// <summary>The bridge's trailing <c>tezMutez</c> argument, when there is one.</summary>
+    internal object?[] BridgeArguments(params object?[] leading) => TezMutez is { } tez ? [.. leading, tez] : leading;
 
     /// <summary>As the bridge's <c>tokenTransferParams</c> reads the transfers (keys sorted).</summary>
     public string TransfersJSON => JsonSerializer.Serialize(Transfers.Select(t =>
         new SortedDictionary<string, string>(StringComparer.Ordinal) { ["amount"] = t.Amount, ["contract"] = t.Contract, ["tokenId"] = t.TokenId }));
 
-    public bool Equals(TokenTransferRequest? other) => other is not null && To == other.To && Transfers.SequenceEqual(other.Transfers);
+    public bool Equals(TokenTransferRequest? other) => other is not null && To == other.To && Transfers.SequenceEqual(other.Transfers) && TezMutez == other.TezMutez;
     public override int GetHashCode() => HashCode.Combine(To, Transfers.Count);
 }
 

@@ -160,6 +160,7 @@ public static class OperationsMenuItems
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Item("dApps…", () => model.IsPresentingConnectDApp = true, VirtualKey.D, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift));
         if (model.CanBridge) menu.Items.Add(Item("Bridge…", () => model.IsPresentingBridge = true));
+        menu.Items.Add(Item("Move assets…", () => model.IsPresentingMoveAssets = true, enabled: model.CanMoveAssets));
         if (model.CanShield)
         {
             menu.Items.Add(new MenuFlyoutSeparator());

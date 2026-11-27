@@ -158,6 +158,7 @@ public sealed partial class WalletHomeView : UserControl
         }
         else if (model.AirGapImport is { Count: > 0 } airGapAccounts) { dialog = new AddAirGapAccountSheet(model, airGapAccounts); reset = () => model.AirGapImport = null; }
         else if (model.IsPresentingBridge && model.SelectedWallet is not null) { dialog = new BridgeSheet(model); reset = () => model.IsPresentingBridge = false; }
+        else if (model.IsPresentingMoveAssets) { dialog = new MoveAssetsSheet(model); reset = () => model.IsPresentingMoveAssets = false; }
         else if (model.IsPresentingCreateWallet) { dialog = new CreateWalletSheet(model); reset = () => model.IsPresentingCreateWallet = false; }
         else if (model.IsPresentingImportAccount) { dialog = new ImportAccountSheet(model); reset = () => model.IsPresentingImportAccount = false; }
         else if (model.IsPresentingRenameWallet) { dialog = new RenameWalletSheet(model); reset = () => model.IsPresentingRenameWallet = false; }

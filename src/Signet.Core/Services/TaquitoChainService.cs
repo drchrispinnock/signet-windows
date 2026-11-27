@@ -523,9 +523,10 @@ public sealed class TaquitoChainService(Network? network = null, TaquitoBridge? 
         if (!request.IsValid) throw new ChainError.InvalidTokenTransfer();
         var publicKey = PublicKeyArgument(wallet);
         await VerifyChain();
-        var result = await TaquitoBridge.BridgeError.Typed(() => bridge.Call("estimateTokenTransfer", Rpc, wallet.Address.Value, publicKey, request.To.Value, request.TransfersJSON));
+        var args = request.BridgeArguments(Rpc, wallet.Address.Value, publicKey, request.To.Value, request.TransfersJSON);
+        var result = await TaquitoBridge.BridgeError.Typed(() => bridge.CallWithin(TimeSpan.FromSeconds(120), "estimateTokenTransfer", args));
         if (Mutez.ToTez(result["feeMutez"]?.StringValue) is not { } fee || Mutez.ToTez(result["burnMutez"]?.StringValue) is not { } burn ||
-            BatchLimits.From(result["limits"]) is not { } limits || limits.Operations.Count != request.Contracts.Count)
+            BatchLimits.From(result["limits"]) is not { } limits || limits.Operations.Count != request.OperationCount)
             throw new TaquitoBridge.BridgeError.JavaScript($"unexpected estimate payload: {result}");
         return new TokenTransferEstimate(fee, burn, limits);
     }
@@ -534,7 +535,9 @@ public sealed class TaquitoChainService(Network? network = null, TaquitoBridge? 
     {
         if (!request.IsValid) throw new ChainError.InvalidTokenTransfer();
         await VerifyChain();
-        var result = await Signing(() => bridge.Call("sendTokenTransfer", Rpc, signer.BridgeSpec, request.To.Value, request.TransfersJSON, limits.Json));
+        if (limits.Operations.Count != request.OperationCount) throw new ChainError.InvalidTokenTransfer();
+        var args = request.BridgeArguments(Rpc, signer.BridgeSpec, request.To.Value, request.TransfersJSON, limits.Json);
+        var result = await Signing(() => bridge.Call("sendTokenTransfer", args));
         return SentOperation.From(result) ?? throw new TaquitoBridge.BridgeError.JavaScript($"unexpected token transfer payload: {result}");
     }
 

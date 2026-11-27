@@ -95,6 +95,7 @@ public sealed partial class WalletViewModel : ObservableObject
     [ObservableProperty] private bool isPresentingBuy;
     [ObservableProperty] private bool isPresentingConnectDApp;
     [ObservableProperty] private bool isPresentingBridge;
+    [ObservableProperty] private bool isPresentingMoveAssets;
     [ObservableProperty] private bool isPresentingCreateMultisig;
     [ObservableProperty] private bool isPresentingAddMultisig;
     [ObservableProperty] private bool isPresentingSignMultisig;
@@ -1453,6 +1454,12 @@ public sealed partial class WalletViewModel : ObservableObject
     /// <summary>The context a deposit would run in right now; <c>null</c> when nothing is selected.</summary>
     public BridgeContextInfo? BridgeContext =>
         SelectedWallet is { } wallet ? new BridgeContextInfo(wallet, Network, walletDirectoryRevision, operationGeneration) : null;
+
+    /// <summary>
+    /// The context an operation from <c>wallet</c> would run in right now, for sheets whose source
+    /// account need not be the selected one (Move assets).
+    /// </summary>
+    public BridgeContextInfo OperationContextFor(Wallet wallet) => new(wallet, Network, walletDirectoryRevision, operationGeneration);
 
     /// <summary>A deposit estimate together with the context it is valid for.</summary>
     public sealed record BridgeEstimate(TransferEstimate Estimate, BridgeContextInfo Context, decimal Amount);

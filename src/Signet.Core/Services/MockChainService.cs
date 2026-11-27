@@ -233,14 +233,14 @@ public sealed class MockChainService : IChainService
     public Task<TokenTransferEstimate> EstimateTokenTransfer(TokenTransferRequest request, Wallet wallet)
     {
         if (!request.IsValid) throw new ChainError.InvalidTokenTransfer();
-        var operations = request.Contracts.Select(_ => new BatchLimits.Operation("1500", 3000, 50)).ToList();
+        var operations = Enumerable.Range(0, request.OperationCount).Select(_ => new BatchLimits.Operation("1500", 3000, 50)).ToList();
         return Task.FromResult(new TokenTransferEstimate(operations.Count * 0.0015m, operations.Count * 0.0125m, new BatchLimits(operations)));
     }
 
     public Task<SentOperation> SendTokenTransfer(TokenTransferRequest request, Wallet wallet, SigningKey signer, BatchLimits limits)
     {
         CheckPassphrase(wallet, signer);
-        if (limits.Operations.Count != request.Contracts.Count) throw new ChainError.InvalidTokenTransfer();
+        if (limits.Operations.Count != request.OperationCount) throw new ChainError.InvalidTokenTransfer();
         return Task.FromResult(new SentOperation($"ooMockTokens{request.Count}"));
     }
 }
