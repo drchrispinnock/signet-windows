@@ -65,7 +65,13 @@ public sealed partial class WalletIdentityView : UserControl
 
         DomainList.Children.Clear();
         foreach (var domain in model.Domains)
-            DomainList.Children.Add(new TextBlock { Text = domain, Style = (Style)Application.Current.Resources["SecondaryText"] });
+        {
+            // One line, cut with an ellipsis (WinUI has no middle truncation), the whole name as the tooltip.
+            var text = new TextBlock { Text = domain, Style = (Style)Application.Current.Resources["SecondaryText"],
+                                       TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+            ToolTipService.SetToolTip(text, domain);
+            DomainList.Children.Add(text);
+        }
 
         BuildPicker(wallet);
     }
