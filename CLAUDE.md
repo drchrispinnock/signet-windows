@@ -127,10 +127,11 @@ contract. Then pin it with `git -C upstream checkout <sha>; git add upstream` an
 
 ## Status
 
-The pin is upstream `1ba11a4` (main, 2026-11-27, release 0.9.20), and everything up to it is ported: every
+The pin is upstream `cc33b0d` (main, 2026-12-03, release 0.9.23), and everything up to it is ported: every
 feature (TzEL included), the infrastructure behind them, and every upstream test suite (the
-Linux/FreeBSD build commits `00269fa`, `445e047`, `98dd8d7`, `45f6849`, `548b3b1`, `a85aa92`, `52dca2f` need nothing
-here, nor do the iOS commit `0c263c2`, the manuscript, release-workflow and bridge-only commits). Upstream rewrote its
+Linux/FreeBSD build commits `00269fa`, `445e047`, `98dd8d7`, `45f6849`, `548b3b1`, `a85aa92`, `52dca2f`, `36dfdf0` need nothing
+here, nor do the iOS commit `0c263c2`, the manuscript, release-workflow and bridge-only commits, nor
+Ushuaia2net, added in `2950dae`/`4cd0f42` and removed again in `492be86`). Upstream rewrote its
 history in November 2026: the old pin `1fc7dc4` is `cf1409e` in the new history (the same
 tree), and the hashes cited here are the new ones. Ported:
 - Models, `Network` and `AppState` in full, the shielded members included.
@@ -382,6 +383,16 @@ Windows-specific porting notes:
   has it only while Shadownet's Layer 2 is on or it is in use; dApps get its Layer 2 only then.
   Windows difference: the Networks sheet refills its picker when a Layer 2 switch changes what is
   offered (SwiftUI does this by itself).
+- Layer 2 on by default (upstream `34e13cc`, `0c9cd8f`, 0.9.23): `L2EnabledByDefault` is true for
+  Mainnet and Shadownet too. `AppState.TurnLayer2OnOnce` drops a saved "off" for them once
+  (`AppState.Layer2OnByDefault`) and records `layer2TurnedOnByDefault`, so a later "off" sticks;
+  the view model runs it on loading the state, at launch and on a wallet directory change. Upstream's
+  mutating `Bool` is a method returning the new state, or null when nothing changed. Tests about
+  layer 1 alone start from `WalletViewModel.Layer2Off()` (`TestLayer2Off.cs`).
+- Header (upstream `567f33a`): the address already stays on one line and the identity column
+  already takes its width first; a domain is one line cut with an ellipsis at the end (WinUI has no
+  middle truncation), the whole name as its tooltip. Upstream `f855512` (pre-sized branding logos in
+  a SwiftUI menu) needs nothing here.
 - Etherlink 8.0 alias (upstream `8fa1eb0`, `e6674c8`, `cca8e68`): `EtherlinkAlias.AddressFor` is the
   RFC-26051 CREATE2 alias for tz1–tz3 (`LegacyAddressFor` the old Keccak one), an old kernel's
   answer is `EtherlinkAliasStatus.AwaitingUpgrade` (so `EvmAddress` is nullable) and linking is
