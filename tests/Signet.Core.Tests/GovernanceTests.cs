@@ -59,7 +59,7 @@ public class GovernanceTests
     [Fact]
     public async Task GovernanceMenuNeedsABakerWeCanSignFor()
     {
-        var model = new Signet.ViewModels.WalletViewModel(Signet.ViewModels.WalletViewModel.SampleWallets, new MockChainService());
+        var model = new Signet.ViewModels.WalletViewModel(Signet.ViewModels.WalletViewModel.SampleWallets, new MockChainService()).Layer2Off();   // Tezos governance alone
         await model.Refresh();
         Assert.False(model.CanGovern);   // sample wallet delegates to Captain Stake, it is not a baker itself
         var baker = new Wallet("captain", MockChainService.CaptainStake, publicKey: "edpkX", keyKind: KeyKind.Unencrypted);

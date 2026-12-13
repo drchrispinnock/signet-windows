@@ -68,7 +68,7 @@ public class TokenTransferTests
     {
         var store = new InMemoryWalletStore();
         store.AddWithSecretKey(WalletViewModel.SampleWallets[0], "edskX");
-        var model = new WalletViewModel([WalletViewModel.SampleWallets[0]], new MockChainService(), walletStore: store);
+        var model = new WalletViewModel([WalletViewModel.SampleWallets[0]], new MockChainService(), walletStore: store).Layer2Off();
         var token = new AssetBalance($"{Fa2}:0", new AssetBalance.AssetKind.Token(Fa2, "0"), "GINE", "GINE", 1) { Standard = "fa2" };
         Assert.False(model.CanTransferToken(token));
         token = token with { RawAmount = "1000000", Decimals = 6 };

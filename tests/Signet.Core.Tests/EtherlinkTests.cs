@@ -60,26 +60,26 @@ internal static class EtherlinkTestSupport
 public class EtherlinkNetworkTests
 {
     [Fact]
-    public void LayerTwoIsOffByDefaultAndShippedForMainnetAndShadownet()
+    public void LayerTwoIsOnByDefaultAndShippedForMainnetAndShadownet()
     {
-        Assert.True(!Network.Mainnet.HasL2 && Network.Mainnet.L2RPCURL?.Host == "michelson.etherlink.mainnet.octez.io");
-        Assert.True(!Network.Shadownet.HasL2 && Network.Shadownet.L2RPCURL?.Host == "michelson.etherlink.shadownet.octez.io");
-        Assert.True(Network.Mainnet.L2On().HasL2 && Network.Mainnet.L2On().IsUsingDefaultL2Node && Network.Mainnet.L2On() != Network.Mainnet);
+        Assert.True(Network.Mainnet.HasL2 && Network.Mainnet.L2RPCURL?.Host == "michelson.etherlink.mainnet.octez.io");
+        Assert.True(Network.Shadownet.HasL2 && Network.Shadownet.L2RPCURL?.Host == "michelson.etherlink.shadownet.octez.io");
+        Assert.True(Network.Mainnet.L2On().HasL2 && Network.Mainnet.L2On().IsUsingDefaultL2Node && Network.Mainnet.L2On() == Network.Mainnet);
         Assert.True(Network.Mainnet.ExpectedL2ChainID == "NetXohUVN5QWR4f" && Network.Shadownet.ExpectedL2ChainID == "NetXtLrzvQDobza");
         foreach (var network in new[] { Network.Bakingnet, Network.Ushuaianet, Network.Quantumnet, Network.Custom })
             Assert.True(!network.L2Enabled && network.L2RPCURL is null && !network.HasL2, network.Name);
         // Switched on without a node is not usable yet; off with a node keeps the node for later.
         var on = Network.Bakingnet.UsingL2(true, null);
         Assert.True(on.L2Enabled && !on.HasL2);
-        var off = Network.Mainnet.L2On().UsingL2(false, Network.Mainnet.L2RPCURL);
-        Assert.True(!off.HasL2 && off.IsUsingDefaultL2Node && off == Network.Mainnet);
+        var off = Network.Mainnet.UsingL2(false, Network.Mainnet.L2RPCURL);
+        Assert.True(!off.HasL2 && off.IsUsingDefaultL2Node && off != Network.Mainnet);
     }
 
     [Fact]
     public void TheLayer2NetworkIsTheMichelsonInterfaceWithItsOwnIndexer()
     {
-        Assert.Null(Network.Shadownet.Layer2);   // off by default
-        var l2 = Network.Shadownet.L2On().Layer2;
+        Assert.Null(Network.Shadownet.UsingL2(false, Network.Shadownet.L2RPCURL).Layer2);
+        var l2 = Network.Shadownet.Layer2;   // on by default
         Assert.NotNull(l2);
         Assert.True(l2.RpcURL == Network.Shadownet.L2RPCURL && l2.ExpectedChainID == "NetXtLrzvQDobza" && l2.LayerNumber == 2);
         Assert.Equal("api.shadownet.etherlink.tzkt.io", l2.TzktURL?.Host);
@@ -127,21 +127,21 @@ public class EtherlinkSettingsTests
     {
         var state = new InMemoryAppStateStore();
         var model = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService(), stateStore: state);
-        Assert.True(model.Network.Name == "Mainnet" && !model.IsL2Enabled(Network.Mainnet) && !model.Network.HasL2);
+        Assert.True(model.Network.Name == "Mainnet" && model.IsL2Enabled(Network.Mainnet) && model.Network.HasL2);
 
-        // On, on the network in use: applied at once and saved because it differs from the default.
-        model.SetL2Enabled(true, Network.Mainnet);
-        Assert.True(model.Network.HasL2 && model.Network.IsUsingDefaultL2Node && model.IsL2Enabled(Network.Mainnet));
-        EtherlinkTestSupport.AssertMap(state.Load().L2Enabled, ("Mainnet", true));
+        // Off, on the network in use: applied at once and saved because it differs from the default.
+        model.SetL2Enabled(false, Network.Mainnet);
+        Assert.True(!model.Network.HasL2 && !model.IsL2Enabled(Network.Mainnet));
+        EtherlinkTestSupport.AssertMap(state.Load().L2Enabled, ("Mainnet", false));
         EtherlinkTestSupport.AssertMap<string>(state.Load().L2NodeURLs);
+        model.SetL2Enabled(true, Network.Mainnet);
+        Assert.True(model.Network.HasL2 && model.Network.IsUsingDefaultL2Node);
+        EtherlinkTestSupport.AssertMap<bool>(state.Load().L2Enabled);
         // Changing the layer 1 node keeps the Etherlink choice.
         Assert.True(model.SetNode("rpc.example.org"));
         Assert.True(model.Network.HasL2 && model.Network.RpcURL.Host == "rpc.example.org");
         model.UseDefaultNode();
         Assert.True(model.Network.HasL2);
-        model.SetL2Enabled(false, Network.Mainnet);
-        Assert.False(model.Network.HasL2);
-        EtherlinkTestSupport.AssertMap<bool>(state.Load().L2Enabled);
 
         // Another network, without switching: on needs a node before it counts.
         model.SetL2Enabled(true, Network.Bakingnet);
@@ -156,11 +156,32 @@ public class EtherlinkSettingsTests
         Assert.True(model.Network.L2Enabled && !model.Network.HasL2);
         EtherlinkTestSupport.AssertMap<string>(state.Load().L2NodeURLs);
 
-        // A fresh model over the same state resolves the same choices.
-        model.SetL2Enabled(true, Network.Mainnet);
+        // A fresh model over the same state resolves the same choices; Mainnet turned off stays off.
+        model.SetL2Enabled(false, Network.Mainnet);
         var again = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService(), stateStore: state);
-        Assert.True(again.Network.Name == "Bakingnet" && again.IsL2Enabled(Network.Bakingnet) && again.IsL2Enabled(Network.Mainnet));
-        Assert.True(again.L2NodeURL(Network.Mainnet) == Network.Mainnet.L2DefaultRPCURL && !again.IsL2Enabled(Network.Shadownet));
+        Assert.True(again.Network.Name == "Bakingnet" && again.IsL2Enabled(Network.Bakingnet) && !again.IsL2Enabled(Network.Mainnet));
+        Assert.True(again.L2NodeURL(Network.Mainnet) == Network.Mainnet.L2DefaultRPCURL && again.IsL2Enabled(Network.Shadownet));
+    }
+
+    [Fact]
+    public void Layer2IsTurnedOnOnceForMainnetAndShadownet()
+    {
+        // A user who turned Layer 2 off under 0.9 or 0.9.1 has "off" saved for it.
+        var old = new AppState { L2Enabled = new Dictionary<string, bool> { ["Mainnet"] = false, ["Shadownet"] = false, ["Bakingnet"] = true, ["Shadownet (Previewnet)"] = false } };
+        var state = new InMemoryAppStateStore(old);
+        var model = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService(), stateStore: state);
+        Assert.True(model.IsL2Enabled(Network.Mainnet) && model.IsL2Enabled(Network.Shadownet) && model.Network.HasL2);
+        Assert.True(model.IsL2Enabled(Network.Bakingnet) && !model.IsL2Enabled(Network.ShadownetPreviewnet), "other networks keep their choice");
+        EtherlinkTestSupport.AssertMap(state.Load().L2Enabled, ("Bakingnet", true), ("Shadownet (Previewnet)", false));
+        Assert.True(state.Load().Layer2TurnedOnByDefault);
+
+        // Once only: turned off again, it stays off on the next launch.
+        model.SetL2Enabled(false, Network.Mainnet);
+        var again = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService(), stateStore: state);
+        Assert.True(!again.IsL2Enabled(Network.Mainnet) && again.IsL2Enabled(Network.Shadownet));
+        var marked = new AppState { Layer2TurnedOnByDefault = true, L2Enabled = new Dictionary<string, bool> { ["Shadownet"] = false } };
+        Assert.Null(marked.TurnLayer2OnOnce());
+        EtherlinkTestSupport.AssertMap(marked.L2Enabled, ("Shadownet", false));
     }
 }
 
@@ -173,9 +194,9 @@ public class EtherlinkRowTests
     [Fact]
     public async Task RowFollowsTheNetworkSettingAndTheKeyKind()
     {
-        var model = new WalletViewModel([.. WalletViewModel.SampleWallets, Tz4], new MockChainService());
+        var model = new WalletViewModel([.. WalletViewModel.SampleWallets, Tz4], new MockChainService()).Layer2Off();
         await model.Refresh();
-        Assert.Equal(["tez"], model.Assets.Select(a => a.Id));   // Layer 2 is off by default
+        Assert.Equal(["tez"], model.Assets.Select(a => a.Id));   // Layer 2 off
         model.SetL2Enabled(true, Network.Mainnet);
         await model.Refresh();
         Assert.Equal(["tez", "etherlink"], model.Assets.Select(a => a.Id));
@@ -353,7 +374,7 @@ public class EtherlinkAliasTests
         var store = new InMemoryWalletStore();
         store.AddWithSecretKey(WalletViewModel.SampleWallets[0], "edskSAMPLE");
         store.AddWithSecretKey(WalletViewModel.SampleWallets[1], "edeskSAMPLE");
-        var model = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService(), walletStore: store);
+        var model = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService(), walletStore: store).Layer2Off();
         var me = WalletViewModel.SampleWallets[0];
         lock (MockChainService.LinkedAliases) MockChainService.LinkedAliases.Remove(me.Address);
         var alias = EtherlinkAlias.AddressFor(me.Address);
@@ -441,7 +462,7 @@ public class AppStateNetworkTests
     {
         var state = new AppState().Remember(Network.Shadownet);
         Assert.Equal(new AppState(), state);   // a network on its defaults leaves every map null
-        Assert.True(state.Resolved(Network.Shadownet) == Network.Shadownet && !state.Resolved(Network.Mainnet).L2Enabled);
+        Assert.True(state.Resolved(Network.Shadownet) == Network.Shadownet && state.Resolved(Network.Mainnet).L2Enabled);
     }
 
     [Fact]
@@ -450,25 +471,25 @@ public class AppStateNetworkTests
         var node = new Uri("https://node.example.org");
         var l2 = new Uri("https://l2.example.org");
         var explorer = new Uri("https://explorer.example.org");
-        var custom = Network.Shadownet.UsingNode(node).UsingL2(true, l2).Using(explorer, Network.Service.Explorer).Using(null, Network.Service.Faucet);
+        var custom = Network.Shadownet.UsingNode(node).UsingL2(false, l2).Using(explorer, Network.Service.Explorer).Using(null, Network.Service.Faucet);
         var state = new AppState().Remember(custom);
         EtherlinkTestSupport.AssertMap(state.NodeURLs, ("Shadownet", node.AbsoluteString()));
         EtherlinkTestSupport.AssertMap(state.L2NodeURLs, ("Shadownet", l2.AbsoluteString()));
-        EtherlinkTestSupport.AssertMap(state.L2Enabled, ("Shadownet", true));
+        EtherlinkTestSupport.AssertMap(state.L2Enabled, ("Shadownet", false));
         // Only what differs, and "" for off.
         Assert.NotNull(state.ServiceURLs);
         Assert.Equal(["Shadownet"], state.ServiceURLs.Keys);
         EtherlinkTestSupport.AssertMap(state.ServiceURLs["Shadownet"], ("explorer", explorer.AbsoluteString()), ("faucet", ""));
         var back = state.Resolved(Network.Shadownet);
         Assert.Equal(custom, back);
-        Assert.True(back.RpcURL == node && back.HasL2 && back.L2RPCURL == l2 && back.ExplorerURL == explorer && back.FaucetURL is null);
+        Assert.True(back.RpcURL == node && !back.HasL2 && back.L2RPCURL == l2 && back.ExplorerURL == explorer && back.FaucetURL is null);
         Assert.Equal(Network.Mainnet, state.Resolved(Network.Mainnet));   // another network is untouched
         // Back to the defaults: the maps empty out to null again.
         Assert.Equal(new AppState(), state.Remember(Network.Shadownet));
     }
 
     [Fact]
-    public void SavedTextThatIsNotAURLIsIgnoredAndLayer2StaysOff()
+    public void SavedTextThatIsNotAURLIsIgnoredAndLayer2StaysAsShipped()
     {
         var state = new AppState
         {
@@ -480,7 +501,7 @@ public class AppStateNetworkTests
             },
         };
         var back = state.Resolved(Network.Shadownet);
-        Assert.True(back.RpcURL == Network.Shadownet.DefaultRPCURL && !back.L2Enabled && back.L2RPCURL == Network.Shadownet.L2DefaultRPCURL);
+        Assert.True(back.RpcURL == Network.Shadownet.DefaultRPCURL && back.L2Enabled && back.L2RPCURL == Network.Shadownet.L2DefaultRPCURL);
         Assert.True(back.TzktURL == Network.Shadownet.DefaultTzKTURL && back.ExplorerURL is null);
     }
 }
@@ -497,6 +518,7 @@ public class NetworkLinkSettingsTests
         var original = new AppState
         {
             L2Enabled = new Dictionary<string, bool> { ["Shadownet"] = false },
+            Layer2TurnedOnByDefault = true,
             L2NodeURLs = new Dictionary<string, string> { ["Shadownet"] = "invalid saved L2 text" },
             ServiceURLs = services,
         };
@@ -636,7 +658,7 @@ public class EtherlinkHistoryTests
     [Fact]
     public async Task EtherlinkRowsJoinTheListOnlyWhileLayer2IsOn()
     {
-        var model = Model([Me, Tz4]);
+        var model = Model([Me, Tz4]).Layer2Off();
         await model.Refresh();
         Assert.Equal(["ooL1"], model.Transactions.Select(t => t.Hash));
 
@@ -738,7 +760,7 @@ public class EtherlinkHistoryTests
         Assert.True(layer2.DappType is null && previewnet.DappType is null);
         Assert.Equal("Previewnet", layer2.L2Name);
         // Etherlink keeps its own name.
-        Assert.True(Network.Shadownet.L2Name == "Etherlink" && !Network.Shadownet.L2Enabled);
+        Assert.True(Network.Shadownet.L2Name == "Etherlink" && Network.Shadownet.L2Enabled);
     }
 
     [Fact]
@@ -751,8 +773,8 @@ public class EtherlinkHistoryTests
         state = state.Remember(Network.ShadownetPreviewnet.UsingL2(false, Network.ShadownetPreviewnet.L2DefaultRPCURL));
         Assert.Equal(new Dictionary<string, bool> { ["Shadownet (Previewnet)"] = false }, state.L2Enabled);
         Assert.False(state.Resolved(Network.ShadownetPreviewnet).L2Enabled);
-        // Shadownet's own switch is unchanged: off, saved only when on.
-        Assert.False(state.Resolved(Network.Shadownet).L2Enabled);
+        // Shadownet's own switch is unchanged: on, saved only when off.
+        Assert.True(state.Resolved(Network.Shadownet).L2Enabled);
     }
 
     [Fact]
@@ -760,6 +782,8 @@ public class EtherlinkHistoryTests
     {
         var model = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService());
         var name = Network.ShadownetPreviewnet.Name;
+        Assert.Contains(model.OfferedNetworks, n => n.Name == name);   // Shadownet's Layer 2 is on by default
+        model.SetL2Enabled(false, Network.Shadownet);
         Assert.DoesNotContain(model.OfferedNetworks, n => n.Name == name);
         model.SetL2Enabled(true, Network.Shadownet);
         Assert.Contains(model.OfferedNetworks, n => n.Name == name);
@@ -850,7 +874,7 @@ public class ShieldedSwitchTests
 
         // The network in use: applied at once, and the saved node, Layer 2 and links are untouched.
         model.SetShieldedEnabled(true, Network.Mainnet);
-        Assert.True(model.Network.ShieldedEnabled && model.Network.RpcURL == Network.Mainnet.DefaultRPCURL && !model.Network.L2Enabled);
+        Assert.True(model.Network.ShieldedEnabled && model.Network.RpcURL == Network.Mainnet.DefaultRPCURL && model.Network.L2Enabled);
         Assert.Equal(new Dictionary<string, bool> { ["Shadownet"] = true, ["Mainnet"] = true }, state.Load().ShieldedEnabled);
         Assert.True(state.Load().NodeURLs is null && state.Load().L2Enabled is null);
 
@@ -891,7 +915,7 @@ public class ShieldedRowTests
     [Fact]
     public async Task RowFollowsTheSwitchAndSitsUnderEtherlink()
     {
-        var model = new WalletViewModel(wallets: WalletViewModel.SampleWallets, chain: new MockChainService());
+        var model = new WalletViewModel(wallets: WalletViewModel.SampleWallets, chain: new MockChainService()).Layer2Off();
         await model.Refresh();
         Assert.Equal(["tez"], model.Assets.Select(a => a.Id));
 

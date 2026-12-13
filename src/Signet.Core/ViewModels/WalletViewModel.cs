@@ -699,6 +699,12 @@ public sealed partial class WalletViewModel : ObservableObject
         this.directorySettings = directorySettings;
         this.storeFactory = storeFactory;
         state = stateStore.Load();
+        if (state.TurnLayer2OnOnce() is { } turnedOn)
+        {
+            state = turnedOn;
+            try { stateStore.Save(state); }
+            catch (Exception e) { Trace.WriteLine($"Signet: could not save state: {e.Message}"); }
+        }
         this.stateStore = stateStore;
         network = state.Resolved(Network.Named(state.NetworkName) ?? Network.Mainnet);
         this.nodeProbe = nodeProbe;
@@ -854,6 +860,7 @@ public sealed partial class WalletViewModel : ObservableObject
         (walletStore, stateStore) = storeFactory(directory);
         WalletDirectory = directory;
         state = stateStore.Load();
+        if (state.TurnLayer2OnOnce() is { } turnedOn) { state = turnedOn; PersistState(); }
         proposalStore = new FileMultisigProposalStore(directory);
         MultisigProposals = proposalStore.Load();
 

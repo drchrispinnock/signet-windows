@@ -58,7 +58,7 @@ public sealed record Network
         ExpectedChainID = expectedChainID;
         L2DefaultRPCURL = l2RPCURL;
         L2RPCURL = l2RPCURL;
-        L2Enabled = l2EnabledByDefault;   // off until the user turns Layer 2 on in the Networks sheet, except where the network is its Layer 2
+        L2Enabled = l2EnabledByDefault;   // on for Mainnet, Shadownet and Previewnet; elsewhere off until the user turns Layer 2 on in the Networks sheet
         ExpectedL2ChainID = expectedL2ChainID;
         L2BridgeHelper = l2BridgeHelper is null ? null : new Address(l2BridgeHelper);
         L2Rollup = l2Rollup;
@@ -102,14 +102,14 @@ public sealed record Network
     /// Etherlink, the layer 2 rollup, through its Tezos-style ("michelson") RPC, where tz1 to
     /// tz3 keys are used directly. <c>L2DefaultRPCURL</c> is the endpoint we ship (mainnet and
     /// Shadownet), <c>L2RPCURL</c> the one in use, and <c>L2Enabled</c> whether Layer 2 features (the
-    /// Etherlink balance, Bridge, Receive and Send on Etherlink) are on at all; off by default.
+    /// Etherlink balance, Bridge, Receive and Send on Etherlink) are on at all; see <c>L2EnabledByDefault</c>.
     /// </summary>
     public Uri? L2DefaultRPCURL { get; init; }
     public Uri? L2RPCURL { get; init; }
     public bool L2Enabled { get; init; }
     /// <summary>
-    /// Whether Layer 2 starts on: off everywhere except a network that exists only for its
-    /// Layer 2 (Shadownet (Previewnet)). Saved state records only a choice that differs.
+    /// Whether Layer 2 starts on: on for Mainnet, Shadownet and Shadownet (Previewnet) (0.9.23),
+    /// off elsewhere. Saved state records only a choice that differs.
     /// </summary>
     public bool L2EnabledByDefault { get; }
     /// <summary>
@@ -372,7 +372,8 @@ public sealed record Network
             [EtherlinkGovernance.Process.Fast] = "KT19oUVQPnVLuUBYXrBVd46WJnNAMpqkKSwo",
         },
         // What both governance contracts name as their delegation_contract (November 2026).
-        etherlinkVotingContract: "KT1Ut6kfrTV9tK967tDYgQPMvy9t578iN7iH");
+        etherlinkVotingContract: "KT1Ut6kfrTV9tK967tDYgQPMvy9t578iN7iH",
+        l2EnabledByDefault: true);
 
     public static readonly Network Shadownet = new(
         name: "Shadownet",
@@ -390,6 +391,7 @@ public sealed record Network
         l2Rollup: "sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg",
         l2TzKTURL: new Uri("https://api.shadownet.etherlink.tzkt.io"),
         l2ExplorerURL: new Uri("https://shadownet.etherlink.tzkt.io"),
+        l2EnabledByDefault: true,
         shieldedAvailable: true,
         shielded: ShieldedConfig.Shadownet);
 

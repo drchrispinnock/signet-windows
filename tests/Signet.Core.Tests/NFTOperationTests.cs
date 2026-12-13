@@ -96,9 +96,9 @@ public class NFTOperationTests
         var store = new InMemoryWalletStore();
         var wallet = new Wallet("Main", new Address("tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb"), keyKind: KeyKind.Unencrypted);
         store.AddWithSecretKey(wallet, "edskX");
-        var model = new WalletViewModel(chain: new MockChainService(), walletStore: store, stateStore: new InMemoryAppStateStore());
+        var model = new WalletViewModel(chain: new MockChainService(), walletStore: store, stateStore: new InMemoryAppStateStore()).Layer2Off();
         Assert.Equal(wallet.Address, model.SelectedWallet?.Address);
-        Assert.True(model.CanTransferTokens(1) && !model.CanTransferTokens(2));   // Layer 2 is off by default
+        Assert.True(model.CanTransferTokens(1) && !model.CanTransferTokens(2));   // Layer 2 off
         var request = new TokenTransferRequest(Them, [new(A, "7", "1"), new(B, "1", "2")]);
         var approved = await model.EstimateTokenTransfer(request, 1);
         Assert.True(approved.Estimate.Limits.Operations.Count == 2 && approved.Estimate.Total == approved.Estimate.Fee + approved.Estimate.Burn);

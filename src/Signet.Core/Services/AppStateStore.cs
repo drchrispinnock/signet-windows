@@ -23,7 +23,10 @@ public sealed record AppState
     [JsonPropertyName("etherlinkGovernance"), JsonPropertyOrder(0)]
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? EtherlinkGovernance { get; init; }
 
-    /// <summary>Etherlink on or off by network name, only where the user turned it on (or saved off on the Mac).</summary>
+    /// <summary>
+    /// Layer 2 on or off by network name, only where the user changed it from the default
+    /// (<c>Network.L2EnabledByDefault</c>: on for Mainnet, Shadownet and Previewnet, off elsewhere).
+    /// </summary>
     [JsonPropertyName("l2Enabled"), JsonPropertyOrder(1)]
     public IReadOnlyDictionary<string, bool>? L2Enabled { get; init; }
 
@@ -31,25 +34,32 @@ public sealed record AppState
     [JsonPropertyName("l2NodeURLs"), JsonPropertyOrder(2)]
     public IReadOnlyDictionary<string, string>? L2NodeURLs { get; init; }
 
-    [JsonPropertyName("networkName"), JsonPropertyOrder(3)]
+    /// <summary>
+    /// Set once Layer 2 has been switched on for the networks where it became the default
+    /// (0.9.23); see <c>TurnLayer2OnOnce()</c>.
+    /// </summary>
+    [JsonPropertyName("layer2TurnedOnByDefault"), JsonPropertyOrder(3)]
+    public bool? Layer2TurnedOnByDefault { get; init; }
+
+    [JsonPropertyName("networkName"), JsonPropertyOrder(4)]
     public string? NetworkName { get; init; }
 
     /// <summary>Custom RPC nodes by network name, for networks where the user replaced the default.</summary>
-    [JsonPropertyName("nodeURLs"), JsonPropertyOrder(4)]
+    [JsonPropertyName("nodeURLs"), JsonPropertyOrder(5)]
     public IReadOnlyDictionary<string, string>? NodeURLs { get; init; }
 
-    [JsonPropertyName("selectedWalletAlias"), JsonPropertyOrder(5)]
+    [JsonPropertyName("selectedWalletAlias"), JsonPropertyOrder(6)]
     public string? SelectedWalletAlias { get; init; }
 
     /// <summary>
     /// TzKT API, explorer and faucet links by network name, then by <c>Network.Service</c> raw
     /// value, only where the user replaced the default; an empty string means the link is off.
     /// </summary>
-    [JsonPropertyName("serviceURLs"), JsonPropertyOrder(6)]
+    [JsonPropertyName("serviceURLs"), JsonPropertyOrder(7)]
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? ServiceURLs { get; init; }
 
     /// <summary>Shielded transactions on by network name, only where the user turned them on.</summary>
-    [JsonPropertyName("shieldedEnabled"), JsonPropertyOrder(7)]
+    [JsonPropertyName("shieldedEnabled"), JsonPropertyOrder(8)]
     public IReadOnlyDictionary<string, bool>? ShieldedEnabled { get; init; }
 
     /// <summary>
@@ -57,13 +67,13 @@ public sealed record AppState
     /// user replaced what we ship, or filled in a network we ship nothing for. Written by the
     /// model as fields are applied (<c>Remember</c> leaves it alone), read back by <c>Resolved</c>.
     /// </summary>
-    [JsonPropertyName("shieldedSettings"), JsonPropertyOrder(8)]
+    [JsonPropertyName("shieldedSettings"), JsonPropertyOrder(9)]
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? ShieldedSettings { get; init; }
 
     /// <summary>
     /// <c>base</c> with everything saved for it applied: its node, its Layer 2 switch and node, and
     /// its links. Saved text that is not a URL is ignored; Layer 2 is as the network ships it
-    /// (off, but for Previewnet) unless saved otherwise.
+    /// (on for Mainnet, Shadownet and Previewnet) unless saved otherwise.
     /// </summary>
     public Network Resolved(Network @base)
     {
@@ -105,6 +115,30 @@ public sealed record AppState
     /// means "the one the governance contracts name".
     /// </summary>
     public const string VotingRightsKey = "voting";
+
+    /// <summary>Networks whose Layer 2 became on by default in 0.9.23.</summary>
+    public static readonly IReadOnlyList<string> Layer2OnByDefault = ["Mainnet", "Shadownet"];
+
+    /// <summary>
+    /// Once only: Layer 2 was on by default in 0.9 and 0.9.1, off from 0.9.2, and on again for
+    /// Mainnet and Shadownet from 0.9.23, so a saved "off" for them (from any of those versions)
+    /// is dropped and Layer 2 comes on. The marker keeps it from happening again, so a user who
+    /// turns Layer 2 off afterwards keeps it off. Returns the state to save, or null when nothing
+    /// changed (upstream's <c>mutating func turnLayer2OnOnce() -&gt; Bool</c>).
+    /// </summary>
+    public AppState? TurnLayer2OnOnce()
+    {
+        if (Layer2TurnedOnByDefault == true) return null;
+        var turned = this with { Layer2TurnedOnByDefault = true };
+        if (L2Enabled is { } saved)
+        {
+            var flags = new SortedDictionary<string, bool>(saved.ToDictionary(), StringComparer.Ordinal);
+            foreach (var name in Layer2OnByDefault)
+                if (flags.TryGetValue(name, out var on) && !on) flags.Remove(name);
+            turned = turned with { L2Enabled = flags.Count == 0 ? null : flags };
+        }
+        return turned;
+    }
 
     /// <summary>
     /// Records <c>net</c>'s node, Layer 2 choices and links, each only where it differs from the
@@ -155,8 +189,7 @@ public sealed record AppState
     }
 
     /// <summary>
-    /// Layer 2 is off by default everywhere but Previewnet, with our endpoint where we ship one;
-    /// only a switch that differs from the network's default is saved.
+    /// Layer 2 is saved only where it differs from the network's default, as is its node.
     /// </summary>
     public AppState RememberL2(Network net)
     {
@@ -203,6 +236,7 @@ public sealed record AppState
 
     public bool Equals(AppState? other) =>
         other is not null && NetworkName == other.NetworkName && SelectedWalletAlias == other.SelectedWalletAlias &&
+        Layer2TurnedOnByDefault == other.Layer2TurnedOnByDefault &&
         SameMap(NodeURLs, other.NodeURLs) && SameMap(L2NodeURLs, other.L2NodeURLs) &&
         (L2Enabled is null) == (other.L2Enabled is null) &&
         (L2Enabled ?? new Dictionary<string, bool>()).OrderBy(p => p.Key, StringComparer.Ordinal).SequenceEqual(

@@ -184,7 +184,7 @@ public class PortfolioStateTests
     public async Task AnUnavailableIndexerKeepsTheLastKnownListAndSaysSo()
     {
         var chain = new Flaky();
-        var model = new Signet.ViewModels.WalletViewModel(wallets: [new Wallet("A", new Address("tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb"), keyKind: KeyKind.Unencrypted)], chain: chain);
+        var model = new Signet.ViewModels.WalletViewModel(wallets: [new Wallet("A", new Address("tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb"), keyKind: KeyKind.Unencrypted)], chain: chain).Layer2Off();
         await model.Refresh();
         Assert.Equal(["TOK"], model.Tokens.Select(t => t.Symbol));
         Assert.Equal(new Portfolio.PortfolioState.Partial(1000), model.PortfolioState);

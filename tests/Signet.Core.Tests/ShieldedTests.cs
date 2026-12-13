@@ -794,7 +794,7 @@ public class ShieldFlowTests
         var store = new InMemoryShieldedWalletStore(wallets: new() { [Me.Value] = wallet });
         var keys = new InMemoryWalletStore();
         keys.AddWithSecretKey(WalletViewModel.SampleWallets[0], "edskSAMPLE");
-        var model = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService(), walletStore: keys, stateStore: new InMemoryAppStateStore());
+        var model = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService(), walletStore: keys, stateStore: new InMemoryAppStateStore()).Layer2Off();
         model.ConfigureShielded((_, _) => store, _ => new Down());
         await model.Refresh();
         Assert.Equal(["tez"], model.Assets.Select(a => a.Id));   // off by default

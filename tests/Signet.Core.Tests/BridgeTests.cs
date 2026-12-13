@@ -10,7 +10,7 @@ public class BridgeNetworkTests
     [Fact]
     public void ShippedNetworksKnowTheirBridgeOthersDoNot()
     {
-        Assert.False(Network.Mainnet.CanDepositToL2);   // Layer 2 is off by default
+        Assert.True(Network.Mainnet.CanDepositToL2);   // Layer 2 is on by default
         Assert.True(Network.Mainnet.L2On().CanDepositToL2 && Network.Mainnet.L2BridgeHelper?.Value == "KT1Wj8SUGmnEPFqyahHAcjcNQwe6YGhEXJb5" && Network.Mainnet.L2Rollup == "sr1Ghq66tYK9y3r8CC1Tf8i8m5nxh8nTvZEf");
         Assert.True(Network.Shadownet.L2On().CanDepositToL2 && Network.Shadownet.L2BridgeHelper?.Value == "KT19aBsSWvWtvEkbiqReJnD8UzQMWcD8SHUD" && Network.Shadownet.L2Rollup == "sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg");
         // A user-supplied Layer 2 node brings no bridge with it.
@@ -30,9 +30,7 @@ public class BridgeModelTests
     public void BridgeIsOfferedOnlyWhereItCanWork()
     {
         var model = new WalletViewModel([.. WalletViewModel.SampleWallets, Tz4, Watch], new MockChainService());
-        Assert.True(model.Network.Name == "Mainnet" && !model.CanBridge);   // Layer 2 off by default
-        model.SetL2Enabled(true, Network.Mainnet);
-        Assert.True(model.CanBridge);                                       // tz1 we can sign for
+        Assert.True(model.Network.Name == "Mainnet" && model.CanBridge);    // Layer 2 on by default; tz1 we can sign for
         model.Select(WalletViewModel.SampleWallets[1]);
         Assert.True(model.CanBridge);                                       // tz2, encrypted: password at confirm time
         model.Select(Tz4);
@@ -181,6 +179,7 @@ public class SendSideContextTests
         Assert.True((layer1.Chain as LabelledChain)?.Network == layer1.Network && layer1.Network.Name == "Mainnet");
 
         // With Layer 2 off when the sheet opens there is no Etherlink side at all: no fallback to layer 1.
+        model.SetL2Enabled(false, Network.Shadownet);
         Assert.Null(SendSideContext.Capture(model).Layer2);
     }
 }

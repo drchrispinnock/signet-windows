@@ -84,7 +84,7 @@ public class TransactionParsingTests
     [Fact]
     public async Task RefreshLoadsTransactions()
     {
-        var model = new Signet.ViewModels.WalletViewModel(Signet.ViewModels.WalletViewModel.SampleWallets, new MockChainService());
+        var model = new Signet.ViewModels.WalletViewModel(Signet.ViewModels.WalletViewModel.SampleWallets, new MockChainService()).Layer2Off();
         await model.Refresh();
         Assert.Equal(4, model.Transactions.Count);
         Assert.Equal(Signet.ViewModels.WalletViewModel.ActivityTab.Transactions, model.ActivityTabSelection);

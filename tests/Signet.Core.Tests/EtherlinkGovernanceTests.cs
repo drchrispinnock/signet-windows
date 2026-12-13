@@ -21,7 +21,7 @@ public class EtherlinkGovernanceTests
         Assert.Equal("KT19oUVQPnVLuUBYXrBVd46WJnNAMpqkKSwo", Network.Mainnet.DefaultEtherlinkGovernance.Get(Fast)?.Value);
         Assert.Equal(Network.Mainnet.DefaultEtherlinkGovernance, Network.Mainnet.EtherlinkGovernanceContracts);
         // Shown only with Layer 2 on, and never where no contract is set.
-        Assert.True(!Network.Mainnet.CanGovernEtherlink && Network.Mainnet.L2On().CanGovernEtherlink);
+        Assert.True(Network.Mainnet.CanGovernEtherlink && !Network.Mainnet.UsingL2(false, Network.Mainnet.L2RPCURL).CanGovernEtherlink);
         Assert.Equal([Slow, Fast], Network.Mainnet.L2On().EtherlinkGovernanceProcesses);
         foreach (var network in new[] { Network.Shadownet, Network.Bakingnet, Network.Ushuaianet, Network.Quantumnet, Network.Custom })
             Assert.True(network.EtherlinkGovernanceContracts.IsEmpty && !network.L2On().CanGovernEtherlink, network.Name);
@@ -136,7 +136,7 @@ public class EtherlinkGovernanceTests
     public async Task TheEtherlinkTabNeedsLayer2AndABakerOrVotingKey()
     {
         // The sample account is Captain Stake's voting key in the mock, but not a baker.
-        var model = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService(), stateStore: new InMemoryAppStateStore());
+        var model = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService(), stateStore: new InMemoryAppStateStore()).Layer2Off();
         await model.Refresh();
         Assert.True(!model.CanGovern && !model.CanGovernEtherlink && model.EtherlinkVotesFor.Count == 0);   // Layer 2 off: nothing is asked
         model.SetL2Enabled(true, Network.Mainnet);

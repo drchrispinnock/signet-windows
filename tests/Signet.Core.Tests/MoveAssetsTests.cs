@@ -106,7 +106,7 @@ public class MoveAssetsTests
         store.AddWithSecretKey(Main, "edskX");
         store.AddWatchOnly(Book);
         store.AddContract(new MultisigContract("Vault", new Address(Contract)));
-        return new WalletViewModel(chain: chain, walletStore: store, stateStore: new InMemoryAppStateStore());
+        return new WalletViewModel(chain: chain, walletStore: store, stateStore: new InMemoryAppStateStore()).Layer2Off();
     }
 
     [Fact]

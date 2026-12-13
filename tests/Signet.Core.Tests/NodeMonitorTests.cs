@@ -80,7 +80,7 @@ public class NodeMonitorTests
         await monitor.CheckNow();
         Assert.True(monitor.Status.Light == NodeStatus.LightColor.Green && monitor.Status.Level == 7);
 
-        monitor.Network = Network.Mainnet;   // off by default
+        monitor.Network = Network.Mainnet.UsingL2(false, Network.Mainnet.L2RPCURL);
         Assert.Null(monitor.Endpoint);
         await monitor.CheckNow();
         Assert.Equal(new NodeStatus.Unknown(), monitor.Status);
