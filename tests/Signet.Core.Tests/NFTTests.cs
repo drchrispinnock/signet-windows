@@ -82,11 +82,13 @@ public class NFTClassificationTests
         Assert.Equal(6, rows.Count);
         var nfts = TzKTService.Nfts(rows);
 
-        Assert.Equal(["United in Baking", "Captain Stake", "NFT"], nfts.Select(n => n.Name));
+        Assert.Equal(["United in Baking", "Captain Stake", "Clip", "NFT"], nfts.Select(n => n.Name));
+        // A video with no still to show is still listed, with a placeholder tile.
+        Assert.True(nfts[2].ImageURLs.Count == 0 && nfts[2].IsMoving && nfts[2].ArtifactURLs.Count > 0);
         Assert.True(nfts[0].Date == DateTimeOffset.Parse("2026-10-21T16:48:10Z", CultureInfo.InvariantCulture) && nfts[0].ArtifactMime == "image/jpeg" && !nfts[0].IsMoving);
         Assert.True(nfts[1].Date is null && nfts[1].ArtifactMime == "image/png");
         // A video with only a marketplace's placeholder still is shown as that still, marked as a video.
-        Assert.True(nfts[2].Date == DateTimeOffset.Parse("2026-10-21T16:00:00Z", CultureInfo.InvariantCulture) && nfts[2].IsMoving && nfts[2].ImageURLs.Count == IPFS.Gateways.Count);
+        Assert.True(nfts[3].Date == DateTimeOffset.Parse("2026-10-21T16:00:00Z", CultureInfo.InvariantCulture) && nfts[3].IsMoving && nfts[3].ImageURLs.Count == IPFS.Gateways.Count);
         Assert.Equal("KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton:634799", nfts[0].Id);
         // displayUri comes first, then thumbnailUri and the image artifact as fallbacks, one URL per gateway each.
         Assert.Equal("https://ipfs.filebase.io/ipfs/QmNrhZHUaEqxhyLfqoq1mtHSipkWHeT31LNHb1QEbDHgnc", nfts[0].ThumbnailURL?.AbsoluteString());

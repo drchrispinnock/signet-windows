@@ -175,7 +175,8 @@ public sealed partial class NFTGridView : UserControl
                 if (network.ExplorerURLForToken(nft.Contract, nft.TokenId) is { } explorer) menu.Items.Add(Open("Open in Explorer", explorer));
                 if (network.ObjktURL(nft.Contract, nft.TokenId) is { } objkt) menu.Items.Add(Open("Open on objkt.com", objkt));
             }
-            if (nft.ArtifactURLs.FirstOrDefault() is { } artwork)
+            // An inline artifact has nothing for the browser to open; Download saves it.
+            if (nft.ArtifactURLs.FirstOrDefault(url => !DataURI.IsDataURL(url)) is { } artwork)
                 menu.Items.Add(Open(nft.IsMoving ? "View Artwork (plays in the browser)" : "View Artwork", artwork));
             menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(Item("Copy Contract Address", () => Pasteboard.SetString(nft.Contract)));

@@ -164,9 +164,12 @@ public static class IPFS
     /// URL passes through as the only candidate when it is HTTPS to a public host; anything
     /// else (http, credentials, loopback, link-local, private ranges, local names) yields none,
     /// so token metadata cannot make the wallet poke at services on this machine or its network (S13).
+    /// An inline image (<c>data:image/…</c>, <c>DataURI</c>) is its own single candidate, in canonical
+    /// base64 form; it needs no request at all.
     /// </summary>
     public static IReadOnlyList<Uri> CandidateURLs(string uri)
     {
+        if (DataURI.ImageURLFor(uri) is { } inline) return [inline];
         if (ContentPathOf(uri) is { } path) return Gateways.Select(g => GatewayURL(g, path)).OfType<Uri>().ToList();
         if (!Uri.TryCreate(uri.Trim(), UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http")) return [];
         if (LooksLikeGatewayURL(url))
@@ -180,6 +183,6 @@ public static class IPFS
         return EndpointPolicy.IsPublicHTTPS(url) ? [url] : [];
     }
 
-    /// <summary>The preferred HTTPS URL for <c>uri</c>, or null.</summary>
-    public static Uri? HttpURL(string uri) => CandidateURLs(uri) is { Count: > 0 } urls ? urls[0] : null;
+    /// <summary>The preferred HTTPS URL for <c>uri</c>, or null (an inline image has none).</summary>
+    public static Uri? HttpURL(string uri) => CandidateURLs(uri).FirstOrDefault(url => !DataURI.IsDataURL(url));
 }

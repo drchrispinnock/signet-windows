@@ -98,7 +98,7 @@ public sealed class ImageLoader
     {
         if (candidates.Count == 0) return Task.FromResult<Thumbnail?>(null);
         maxPixelSize = Math.Clamp(maxPixelSize, 1, 2048);
-        var key = $"{candidates[0].AbsoluteString()}|{maxPixelSize}";
+        var key = $"{CacheKeyFor(candidates[0])}|{maxPixelSize}";
         lock (gate)
         {
             if (cache.TryGetValue(key, out var cached))
@@ -141,6 +141,12 @@ public sealed class ImageLoader
         var tooLarge = new List<IPFS.ContentPath>();
         foreach (var url in candidates)
         {
+            // An inline image is decoded where it is: no request, no disk cache.
+            if (DataURI.IsDataURL(url))
+            {
+                if (DataURI.FromURL(url) is { } inline && Downsample(inline.Data, maxPixelSize) is { } image) return image;
+                continue;
+            }
             if (!EndpointPolicy.IsPublicHTTPS(url)) continue;
             // This image already on disk, from whichever gateway, needs no request.
             if (disk?.ImageFor(url, maxPixelSize) is { } stored) return stored;
@@ -164,6 +170,15 @@ public sealed class ImageLoader
         }
         return null;
     }
+
+    /// <summary>
+    /// The memory cache's key for a token's first candidate: the URL, or for an inline image
+    /// (which may run to megabytes) a digest of it.
+    /// </summary>
+    public static string CacheKeyFor(Uri url) =>
+        DataURI.IsDataURL(url)
+            ? "data:sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(url.OriginalString)))
+            : url.AbsoluteString();
 
     /// <summary>Writes a fetched thumbnail to the disk cache, pruning the folder first once per process.</summary>
     private void Store(Thumbnail image, Uri url, int maxPixelSize)

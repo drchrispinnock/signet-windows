@@ -82,6 +82,14 @@ public sealed class NFTDownloader
         foreach (var url in candidates)
         {
             cancel.ThrowIfCancellationRequested();
+            if (DataURI.IsDataURL(url))
+            {
+                // An on-chain image: the bytes are already here.
+                if (DataURI.FromURL(url) is not { } inline) continue;
+                fetched = new Fetched(inline.Data, inline.MimeType);
+                from = null;
+                break;
+            }
             try
             {
                 fetched = await fetch(url, cancel);
@@ -93,7 +101,7 @@ public sealed class NFTDownloader
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
             catch (Exception) { }
         }
-        if (fetched is null || from is null) throw new Failure.Unavailable();
+        if (fetched is null) throw new Failure.Unavailable();
         var name = FileName(nft, fetched.ContentType, usesArtifact ? nft.ArtifactMime : null, from);
         System.IO.Directory.CreateDirectory(Directory);
         var file = Path.Combine(Directory, name);

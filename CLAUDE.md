@@ -127,10 +127,10 @@ contract. Then pin it with `git -C upstream checkout <sha>; git add upstream` an
 
 ## Status
 
-The pin is upstream `cc33b0d` (main, 2026-12-03, release 0.9.23), and everything up to it is ported: every
+The pin is upstream `de10f02` (main, 2026-12-14, after release 0.9.24), and everything up to it is ported: every
 feature (TzEL included), the infrastructure behind them, and every upstream test suite (the
 Linux/FreeBSD build commits `00269fa`, `445e047`, `98dd8d7`, `45f6849`, `548b3b1`, `a85aa92`, `52dca2f`, `36dfdf0` need nothing
-here, nor do the iOS commit `0c263c2`, the manuscript, release-workflow and bridge-only commits, nor
+here, nor do the iOS commit `0c263c2`, the test host's App Nap fix `a533563`, the manuscript, release-workflow and bridge-only commits, nor
 Ushuaia2net, added in `2950dae`/`4cd0f42` and removed again in `492be86`). Upstream rewrote its
 history in November 2026: the old pin `1fc7dc4` is `cf1409e` in the new history (the same
 tree), and the hashes cited here are the new ones. Ported:
@@ -160,6 +160,12 @@ tree), and the hashes cited here are the new ones. Ported:
   too-large memory; six loads at a time) and `ArtworkCache` in `%LOCALAPPDATA%\Signet\artwork`.
   Core has no codec, so the loader deals in encoded thumbnails (`ImageLoader.Thumbnail`: a PNG, or
   an SVG document kept as it came) and the app installs Windows Imaging Component as its `Decoder`.
+  On-chain artwork (upstream `8359b8c`): `DataURI` (an inline `data:image/…` is its own single
+  candidate in canonical base64, decoded with no request and no disk cache, the memory key a
+  digest; `ImageLoader.cacheKey(for:)` is `CacheKeyFor`, `DataURI(url:)` `FromURL`); a token
+  that names artwork Signet cannot show is listed with a placeholder tile (`TzKTService.HasArtwork`);
+  `token_info` reads allow 4 MB. .NET's `Uri` takes a data URL of several megabytes, so
+  candidates stay `Uri`s.
 - The chain layer with approved limits (S14), `SentOperation`, `Portfolio` (S26) and chain pinning
   (S12): `ChainService`, `MockChainService`, `TaquitoChainService`, `TzKTService`, `NodeMonitor`
   and the rest as before; `TokenMetadataResolver` (metadata the indexer lacks, read from the

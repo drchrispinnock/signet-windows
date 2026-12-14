@@ -14,6 +14,8 @@ public sealed class TzKTService(Uri baseURL, HttpClient? http = null)
     public const int PageBytes = 4 << 20;
     /// <summary>The most one account, operation or big map record may be.</summary>
     public const int RecordBytes = 256 << 10;
+    /// <summary>One <c>token_metadata</c> entry: room for an inline image of a few megabytes, hex-encoded.</summary>
+    public const int TokenInfoBytes = 4 << 20;
 
     public Uri BaseURL { get; } = baseURL;
     private readonly HttpClient http = http ?? Http.Shared;
@@ -115,8 +117,11 @@ public sealed class TzKTService(Uri baseURL, HttpClient? http = null)
     public async Task<IReadOnlyDictionary<string, string>?> TokenInfo(string contract, string tokenId)
     {
         if (!TokenMetadataResolver.IsContract(contract) || !TokenMetadataResolver.IsTokenID(tokenId)) return null;
-        var reply = await Http.Get(http, BaseURL.AppendingPathComponent($"v1/contracts/{contract}/bigmaps/token_metadata/keys/{tokenId}"), TimeSpan.FromSeconds(15), RecordBytes, BoundedHTTP.JSONLimits.Record);
-        if (!reply.IsSuccess || reply.Body.Length == 0 || reply.Body.Length > 1 << 20) return null;
+        // Fully on-chain tokens keep their artwork here as a `data:` URI, hex-encoded, so one
+        // value can be far longer than a record's usual strings.
+        var limits = new BoundedHTTP.JSONLimits(32, 20_000, TokenInfoBytes);
+        var reply = await Http.Get(http, BaseURL.AppendingPathComponent($"v1/contracts/{contract}/bigmaps/token_metadata/keys/{tokenId}"), TimeSpan.FromSeconds(15), TokenInfoBytes, limits);
+        if (!reply.IsSuccess || reply.Body.Length == 0) return null;
         return ParseTokenInfo(reply.Body);
     }
 
@@ -286,7 +291,10 @@ public sealed class TzKTService(Uri baseURL, HttpClient? http = null)
         {
             if (row.Token.Metadata is not { DecimalPlaces: 0 } metadata) return null;
             var images = BestImageURLs(metadata);
-            if (images.Count == 0) return null;
+            // A token that names artwork is an NFT even when Signet cannot show that artwork
+            // (an HTML or video artifact with no still, a host it will not contact): its tile
+            // is a placeholder, but it is listed, so it can be seen, transferred and moved.
+            if (images.Count == 0 && !HasArtwork(metadata)) return null;
             return new NFT(
                 $"{row.Token.Contract.Address}:{row.Token.TokenId}",
                 row.Token.Contract.Address,
@@ -303,6 +311,10 @@ public sealed class TzKTService(Uri baseURL, HttpClient? http = null)
         })
         .OfType<NFT>()
         .ToList();
+
+    /// <summary>The metadata names some artwork, whether or not Signet can load it.</summary>
+    public static bool HasArtwork(TokenBalance.TokenInfo.MetadataInfo metadata) =>
+        new[] { metadata.ArtifactUri, metadata.DisplayUri, metadata.ThumbnailUri }.Any(uri => !string.IsNullOrWhiteSpace(uri));
 
     /// <summary>
     /// The MIME type of the token's artifact: the format naming <c>artifactUri</c>, else the first
@@ -328,7 +340,8 @@ public sealed class TzKTService(Uri baseURL, HttpClient? http = null)
         if (metadata.ArtifactUri is { } artifact)
         {
             var mime = metadata.Formats?.FirstOrDefault(f => f.Uri == artifact)?.MimeType ?? "";
-            if (mime.StartsWith("image/", StringComparison.Ordinal)) uris.Add(artifact);
+            // An inline image states its own type.
+            if (mime.StartsWith("image/", StringComparison.Ordinal) || DataURI.Parse(artifact) is not null) uris.Add(artifact);
         }
         var urls = new List<Uri>();
         foreach (var uri in uris)

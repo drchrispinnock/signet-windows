@@ -46,7 +46,8 @@ public class ArtworkPolicyTests
     [InlineData("https://nas.local/a.png")]                          // mDNS
     [InlineData("https://user:secret@example.org/a.png")]            // credentials
     [InlineData("file:///etc/passwd")]
-    [InlineData("data:image/png;base64,AAAA")]
+    [InlineData("data:text/html;base64,PGgxPmhpPC9oMT4=")]           // inline, but not an image
+    [InlineData("data:image/png;base64,!!!!")]                       // inline, but not base64
     public void DropsUnsafeArtworkURLs(string uri)
     {
         Assert.Empty(IPFS.CandidateURLs(uri));
