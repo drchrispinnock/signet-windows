@@ -402,6 +402,18 @@ Windows-specific porting notes:
   `SendEtherlinkWithdrawal` (default members refuse, as upstream's protocol extension),
   `BridgeEstimate.IsWithdrawal`, `EstimateBridgeWithdrawal`, `BridgeToTezos`; the Bridge sheet
   offers Slow withdrawals. `EtherlinkLiveTests.WithdrawsFromPreviewnetToTezos` passes.
+- EVM calls and Send to a 0x address (upstream `6d2a6a9`, `5e0a9b0`): `EVMCall` and `EVMAddress`
+  (`Models/EVMCall.cs`), `EVMNode` (receipts, balances, code and chain id through `Http.PostJSON`),
+  `Network.L2EVMRPCURL` / `L2EVMChainID`, `IChainService.EstimateEVMCall` / `SendEVMCall`
+  (default members refuse; `sendEvmCall` is in `SigningCalls`), and Send's Etherlink side taking
+  a 0x address (`SendSideContext.AcceptsEVMAddresses`, `SendViewModel.EVMRecipient`, `EVMCall`,
+  `EVMTransactionHash`). Naming differences: upstream's `EVMCall.Problem.data` is `CallData`
+  (`Exception.Data` takes the name), `init(transferTo:mutez:)` is `EVMCall.TransferTo`,
+  `transactionHash(forOperation:)` `TransactionHashForOperation`, `mutez(fromWei:)`
+  `MutezFromWei`, `EVMNode.receipt(from:)` `ReceiptFrom` (on a `JsonNode`), and the view model's
+  `EVMRecipient` type is `EVMRecipientInfo` (the property takes the name). The live
+  `EtherlinkLiveTests.CallsTheEVMSideOfPreviewnetFromATezosAccount` and
+  `SendsTezToAnEVMAddressOnShadownetEtherlink` fund through the Shadownet faucet.
 - Move assets, token and domain transfers (upstream `fb9eb62`, `ebdbd7d`, `fd6331f`, `1f373e7`):
   `WalletViewModel+MoveAssets.cs` and `MoveAssetsSheet` (Windows: Back is the dialog's secondary
   button); `TokenTransferRequest.TezMutez` and `Records` (an init property, not a positional

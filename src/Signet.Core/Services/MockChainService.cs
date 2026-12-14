@@ -156,6 +156,15 @@ public sealed class MockChainService : IChainService
         return Task.FromResult(new SentOperation("ooMockWithdraw"));
     }
 
+    public Task<TransferEstimate> EstimateEVMCall(Wallet wallet, EVMCall call) =>
+        Task.FromResult(new TransferEstimate(0.0013m, 0, 0.0013m + call.Tez, 1300, 0, new OperationLimits("1300", 1300, 0)));
+
+    public Task<SentOperation> SendEVMCall(Wallet wallet, SigningKey signer, EVMCall call, OperationLimits limits)
+    {
+        CheckPassphrase(wallet, signer);
+        return Task.FromResult(new SentOperation("ooMockEVMCall"));
+    }
+
     public Task<TransferEstimate> EstimateEtherlinkLink(Wallet wallet) =>
         Task.FromResult(new TransferEstimate(0.001291m, 0, 0.001291m, 2000, 0, new OperationLimits("1291", 2000, 0)));
 

@@ -34,6 +34,10 @@ public sealed partial class SendViewModel : ObservableObject
         public sealed class NotEstimated() : SendError("The fee has not been estimated yet; go back and try again.");
         public sealed class NotSeenYet(string hash)
             : SendError($"Operation {hash[..Math.Min(12, hash.Length)]}… has not appeared in a block yet. The node may still have it; wait, or send the same signed operation again. It cannot be paid twice.");
+        public sealed class EVMOnLayer2Only() : SendError($"A 0x address is on {Brand.L2}'s EVM side: switch to {Brand.L2} at the top left to send to it.");
+        public sealed class EVMAddress() : SendError("Not a valid 0x address: it needs 40 hexadecimal digits.");
+        public sealed class EVMChecksum() : SendError("This 0x address has a mistake in it: its capital letters do not match its checksum (EIP-55). Check it against the original.");
+        public sealed class FinerThanMutez() : SendError("Enter at most six decimal places: a mutez (0.000001 tez) is the smallest amount.");
 
         public bool Equals(SendError? other) => other is not null && other.GetType() == GetType() && other.Message == Message;
         public override bool Equals(object? obj) => Equals(obj as SendError);
@@ -56,12 +60,29 @@ public sealed partial class SendViewModel : ObservableObject
         public override int GetHashCode() => HashCode.Combine(Address, Wallet);
     }
 
+    /// <summary>
+    /// A recipient on Etherlink's EVM side (Send on Etherlink only). The tez go through the
+    /// gateway's <c>%call</c> to the address (<c>EVMCall</c>), sent from the sender's alias.
+    /// Upstream's <c>EVMRecipient</c>; the name is the property's here.
+    /// </summary>
+    /// <param name="Owner">
+    /// One of our accounts whose Etherlink EVM address (<c>EtherlinkAlias</c>) this is: tez sent
+    /// there are passed on to that account.
+    /// </param>
+    public sealed record EVMRecipientInfo(EVMAddress Address, Wallet? Owner)
+    {
+        public bool IsVerified => Owner is not null;
+        public string DisplayName => Owner is { } owner ? $"{owner.Alias} (EVM)" : Address.Shortened;
+    }
+
     /// <summary>The sender as given, plus its BLS proof of possession once one had to be made (tz4).</summary>
     public Wallet Sender { get; private set; }
     private readonly IReadOnlyList<Wallet> wallets;
     private readonly IChainService chain;
     /// <summary>Etherlink's Michelson interface: only tz1, tz2 and tz3 accounts can be sent to there.</summary>
     public bool ImplicitAccountsOnly { get; }
+    /// <summary>The Layer 2 side: a 0x address is accepted too and paid through the gateway.</summary>
+    public bool AcceptsEVMAddresses { get; }
     private readonly Func<Wallet, string?, SigningKey?> signerProvider;
     /// <summary>
     /// Makes the sender's BLS proof of possession from its key (<c>WalletViewModel.ProofOfPossession</c>),
@@ -83,7 +104,7 @@ public sealed partial class SendViewModel : ObservableObject
     }
     private string recipientText = "";
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Amount), nameof(CanProceed))] private string amountText = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Amount), nameof(CanProceed), nameof(EVMCall))] private string amountText = "";
     /// <summary>Password for an encrypted sender key; asked for on the confirm step.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanProceed))] private string passphrase = "";
     public bool NeedsPassphrase => Sender.KeyKind == KeyKind.Encrypted && RememberedPassphraseExpiry(Sender) is null;
@@ -96,7 +117,8 @@ public sealed partial class SendViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanProceed))] private bool needsPassphraseForProof;
     /// <summary>The sender's key is on a Ledger: the user approves on the device while we wait.</summary>
     public bool SignsOnLedger => Sender.KeyKind == KeyKind.Ledger;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanProceed))] private RecipientInfo? recipient;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanProceed), nameof(HasRecipient))] private RecipientInfo? recipient;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanProceed), nameof(HasRecipient), nameof(EVMCall))] private EVMRecipientInfo? eVMRecipient;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanProceed))] private bool isResolving;
     [ObservableProperty] private IReadOnlyList<Wallet> suggestions = [];
     [ObservableProperty] private TransferEstimate? estimate;
@@ -104,12 +126,13 @@ public sealed partial class SendViewModel : ObservableObject
     [ObservableProperty] private string? errorMessage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanProceed))] private bool isBusy;
     /// <summary>What was signed and handed to the node; kept so an unknown outcome can be watched or resent, never redone.</summary>
-    [ObservableProperty] private SentOperation? sent;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EVMTransactionHash))] private SentOperation? sent;
 
     private CancellationTokenSource? resolveTask;
 
     public SendViewModel(Wallet sender, IReadOnlyList<Wallet> wallets, IChainService chain, decimal? spendable,
                          Func<Wallet, string?, SigningKey?> signerProvider, bool implicitAccountsOnly = false,
+                         bool acceptsEVMAddresses = false,
                          Func<Wallet, string?, Task<string>>? proofProvider = null)
     {
         Sender = sender;
@@ -117,6 +140,7 @@ public sealed partial class SendViewModel : ObservableObject
         this.chain = chain;
         Spendable = spendable;
         ImplicitAccountsOnly = implicitAccountsOnly;
+        AcceptsEVMAddresses = acceptsEVMAddresses;
         this.signerProvider = signerProvider;
         this.proofProvider = proofProvider;
         suggestions = Candidates("");
@@ -153,7 +177,9 @@ public sealed partial class SendViewModel : ObservableObject
         }
     }
 
-    public bool CanProceed => Recipient is not null && Amount is not null && !IsBusy && !IsResolving && !(NeedsPassphraseForProof && Passphrase.Length == 0);
+    public bool HasRecipient => Recipient is not null || EVMRecipient is not null;
+
+    public bool CanProceed => HasRecipient && Amount is not null && !IsBusy && !IsResolving && !(NeedsPassphraseForProof && Passphrase.Length == 0);
 
     /// <summary>Everything except a small reserve for the fee.</summary>
     public void UseMaximum()
@@ -178,12 +204,30 @@ public sealed partial class SendViewModel : ObservableObject
     {
         resolveTask?.Cancel();
         Recipient = null;
+        EVMRecipient = null;
         ErrorMessage = null;
         var text = RecipientText.Trim();
         Suggestions = Candidates(text);
 
         var typed = new Address(text);
-        if (typed.IsValidAccount && !Accepts(typed))
+        if (Models.EVMAddress.LooksLike(text))
+        {
+            IsResolving = false;
+            if (!AcceptsEVMAddresses)
+            {
+                if (text.Length >= 42) ErrorMessage = new SendError.EVMOnLayer2Only().Message;
+                return;
+            }
+            if (text.Length < 42) return;
+            try
+            {
+                var address = new Models.EVMAddress(text);
+                EVMRecipient = new EVMRecipientInfo(address, wallets.FirstOrDefault(w => w.Address.IsUsableOnEtherlink && EtherlinkAlias.AddressFor(w.Address) == address.Value));
+            }
+            catch (Models.EVMAddress.Problem.BadChecksum) { ErrorMessage = new SendError.EVMChecksum().Message; }
+            catch (Models.EVMAddress.Problem) { ErrorMessage = new SendError.EVMAddress().Message; }
+        }
+        else if (typed.IsValidAccount && !Accepts(typed))
         {
             ErrorMessage = $"On {Brand.L2}, send only to tz1, tz2 or tz3 accounts.";
         }
@@ -237,6 +281,7 @@ public sealed partial class SendViewModel : ObservableObject
         await RecoverPending();
         if (CurrentStep is not Step.Compose) return;
         ErrorMessage = null;
+        if (EVMRecipient is { } evmRecipient) { await ProceedToConfirm(evmRecipient); return; }
         if (Recipient is not { } recipient) { ErrorMessage = new SendError.NoRecipient().Message; return; }
         if (Amount is not { } amount) { ErrorMessage = new SendError.InvalidAmount().Message; return; }
         if (recipient.Address == Sender.Address) { ErrorMessage = new SendError.SendingToSelf().Message; return; }
@@ -257,6 +302,47 @@ public sealed partial class SendViewModel : ObservableObject
         catch (Exception e) { ErrorMessage = e.Message; }
         finally { IsBusy = false; }
     }
+
+    /// <summary>
+    /// The call that pays <c>EVMRecipient</c>: the amount in whole mutez, or null when it has more
+    /// than six decimal places.
+    /// </summary>
+    public EVMCall? EVMCall
+    {
+        get
+        {
+            if (EVMRecipient is not { } evmRecipient || Amount is not { } amount) return null;
+            var mutez = amount * 1_000_000;
+            if (decimal.Truncate(mutez) != mutez || mutez <= 0 || mutez > 1L << 53) return null;
+            return Models.EVMCall.TransferTo(evmRecipient.Address, (long)mutez);
+        }
+    }
+
+    private async Task ProceedToConfirm(EVMRecipientInfo evm)
+    {
+        if (Amount is not { } amount) { ErrorMessage = new SendError.InvalidAmount().Message; return; }
+        if (evm.Owner?.Address == Sender.Address) { ErrorMessage = new SendError.SendingToSelf().Message; return; }
+        if (EVMCall is not { } call) { ErrorMessage = new SendError.FinerThanMutez().Message; return; }
+        if (Spendable is { } spendable && amount > spendable) { ErrorMessage = new SendError.InsufficientFunds(spendable).Message; return; }
+        IsBusy = true;
+        try
+        {
+            var estimate = await chain.EstimateEVMCall(Sender, call);
+            if (Spendable is { } available && estimate.Total > available)
+            {
+                ErrorMessage = new SendError.InsufficientFunds(available).Message;
+                return;
+            }
+            Estimate = estimate;
+            CurrentStep = new Step.Confirm();
+        }
+        catch (Exception e) { ErrorMessage = e.Message; }
+        finally { IsBusy = false; }
+    }
+
+    /// <summary>The hash under which Etherlink's EVM side lists a payment to a 0x address, once sent.</summary>
+    public string? EVMTransactionHash =>
+        EVMRecipient is not null && Sent is { } sent ? Models.EVMCall.TransactionHashForOperation(sent.Hash) : null;
 
     /// <summary>
     /// The estimate, made again with the sender's proof of possession when the node needs one:
@@ -299,7 +385,7 @@ public sealed partial class SendViewModel : ObservableObject
     /// </summary>
     public async Task Send()
     {
-        if (CurrentStep is not Step.Confirm || Recipient is not { } recipient || Amount is not { } amount) return;
+        if (CurrentStep is not Step.Confirm || !HasRecipient || Amount is not { } amount) return;
         ErrorMessage = null;
         IsBusy = true;
         try
@@ -308,7 +394,20 @@ public sealed partial class SendViewModel : ObservableObject
             if (Estimate?.Limits is not { } limits) throw new SendError.NotEstimated();
             var signer = signerProvider(Sender, NeedsPassphrase ? Passphrase : null) ?? throw new SendError.NoSecretKey();
             CurrentStep = new Step.Sending();
-            var sent = await chain.SendTransfer(Sender, signer, recipient.Address, amount, limits);
+            SentOperation sent;
+            if (EVMRecipient is not null)
+            {
+                if (EVMCall is not { } call) throw new SendError.FinerThanMutez();
+                sent = await chain.SendEVMCall(Sender, signer, call, limits);
+            }
+            else if (Recipient is { } recipient)
+            {
+                sent = await chain.SendTransfer(Sender, signer, recipient.Address, amount, limits);
+            }
+            else
+            {
+                throw new SendError.NoRecipient();
+            }
             Sent = sent;
             await Follow(sent);
         }

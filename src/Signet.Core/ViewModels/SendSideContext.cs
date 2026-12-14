@@ -9,7 +9,7 @@ namespace Signet.ViewModels;
 /// later, and neither side ever borrows the other's service. Upstream's <c>SendSheet.SideContext</c>
 /// and <c>SendSheet.capture</c>, kept in Core here so the headless tests reach them.
 /// </summary>
-public sealed record SendSideContext(Network Network, IChainService Chain, decimal? Spendable, bool ImplicitAccountsOnly)
+public sealed record SendSideContext(Network Network, IChainService Chain, decimal? Spendable, bool ImplicitAccountsOnly, bool AcceptsEVMAddresses = false)
 {
     /// <summary>
     /// Both sides as they are now; the Etherlink side exists only when its network and service
@@ -19,6 +19,6 @@ public sealed record SendSideContext(Network Network, IChainService Chain, decim
     {
         var layer1 = new SendSideContext(model.Network, model.ChainService, model.TezBalance?.Spendable, false);
         if (model.Network.Layer2 is not { } network || model.Layer2Chain is not { } chain) return (layer1, null);
-        return (layer1, new SendSideContext(network, chain, model.EtherlinkSpendable, true));
+        return (layer1, new SendSideContext(network, chain, model.EtherlinkSpendable, true, AcceptsEVMAddresses: true));
     }
 }

@@ -256,6 +256,25 @@ public sealed class TaquitoChainService(Network? network = null, TaquitoBridge? 
         return SentOperation.From(result) ?? throw new TaquitoBridge.BridgeError.JavaScript($"unexpected link payload: {result}");
     }
 
+    // ---- EVM calls, on the Layer 2 service ------------------------------------------------------
+
+    public async Task<TransferEstimate> EstimateEVMCall(Wallet wallet, EVMCall call)
+    {
+        if (Network.LayerNumber != 2) throw new ChainError.NotALayer2Service();
+        var publicKey = PublicKeyArgument(wallet);
+        await VerifyChain();
+        var result = await TaquitoBridge.BridgeError.Typed(() => bridge.CallWithin(TimeSpan.FromSeconds(120), "estimateEvmCall", Rpc, wallet.Address.Value, publicKey, Network.EtherlinkGateway.Value, call.To, call.Data, call.Mutez.ToString(CultureInfo.InvariantCulture)));
+        return EstimateFrom(result);
+    }
+
+    public async Task<SentOperation> SendEVMCall(Wallet wallet, SigningKey signer, EVMCall call, OperationLimits limits)
+    {
+        if (Network.LayerNumber != 2) throw new ChainError.NotALayer2Service();
+        await VerifyChain();
+        var result = await Signing(() => bridge.Call("sendEvmCall", Rpc, signer.BridgeSpec, Network.EtherlinkGateway.Value, call.To, call.Data, call.Mutez.ToString(CultureInfo.InvariantCulture), limits.Json));
+        return SentOperation.From(result) ?? throw new TaquitoBridge.BridgeError.JavaScript($"unexpected EVM call payload: {result}");
+    }
+
     // ---- Etherlink withdrawals, on the Layer 2 service ------------------------------------------
 
     public async Task<TransferEstimate> EstimateEtherlinkWithdrawal(Wallet wallet, decimal amount)

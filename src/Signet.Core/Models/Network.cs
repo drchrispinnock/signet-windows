@@ -24,7 +24,7 @@ public sealed record Network
     public Network(string name, string chain, Uri rpcURL, Uri? tezosDomainsURL, Uri? tzktURL, Uri? faucetURL = null,
                    FaucetKindValue faucetKind = FaucetKindValue.Teztnets, Uri? explorerURL = null, string? expectedChainID = null,
                    Uri? l2RPCURL = null, string? l2DAppType = null, string? expectedL2ChainID = null, string? l2BridgeHelper = null, string? l2Rollup = null,
-                   Uri? l2TzKTURL = null, Uri? l2ExplorerURL = null,
+                   Uri? l2TzKTURL = null, Uri? l2ExplorerURL = null, Uri? l2EVMRPCURL = null, int? l2EVMChainID = null,
                    IReadOnlyDictionary<EtherlinkGovernance.Process, string>? etherlinkGovernance = null,
                    string? etherlinkVotingContract = null,
                    string l2Name = "Etherlink", string? l2Chain = null, bool l2EnabledByDefault = false,
@@ -64,6 +64,8 @@ public sealed record Network
         L2Rollup = l2Rollup;
         L2TzKTURL = l2TzKTURL;
         L2ExplorerURL = l2ExplorerURL;
+        L2EVMRPCURL = l2EVMRPCURL;
+        L2EVMChainID = l2EVMChainID;
     }
 
     public string Id => Name;
@@ -148,6 +150,13 @@ public sealed record Network
     public Uri? L2TzKTURL { get; init; }
     public Uri? L2ExplorerURL { get; init; }
     /// <summary>
+    /// The Layer 2's EVM side: its JSON-RPC node and EIP-155 chain id, what EVM dApps talk to.
+    /// Signet only reads receipts there; its EVM calls go through the gateway on the Michelson
+    /// interface (<c>EVMCall</c>).
+    /// </summary>
+    public Uri? L2EVMRPCURL { get; init; }
+    public int? L2EVMChainID { get; init; }
+    /// <summary>
     /// Etherlink's governance contracts on layer 1 (slow and fast kernel upgrades), in use and
     /// as shipped: mainnet's, nothing on the testnets. Each is replaceable or clearable in the
     /// Networks sheet under Layer 2; a process without a contract is not offered.
@@ -208,7 +217,7 @@ public sealed record Network
     /// </summary>
     public Network? Layer2 => HasL2 && L2RPCURL is { } node
         ? new Network($"{Name} · {L2Name}", L2Chain ?? $"etherlink-{Chain}", node, tezosDomainsURL: null, tzktURL: L2TzKTURL,
-                      explorerURL: L2ExplorerURL, expectedChainID: ExpectedL2ChainID) { LayerNumber = 2, DappType = L2DAppType, L2BaseName = L2BaseName }
+                      explorerURL: L2ExplorerURL, expectedChainID: ExpectedL2ChainID) { LayerNumber = 2, DappType = L2DAppType, L2EVMRPCURL = L2EVMRPCURL, L2EVMChainID = L2EVMChainID, L2BaseName = L2BaseName }
         : null;
 
     /// <summary>1 for a Tezos network, 2 for its <c>Layer2</c> counterpart.</summary>
@@ -365,6 +374,8 @@ public sealed record Network
         l2Rollup: "sr1Ghq66tYK9y3r8CC1Tf8i8m5nxh8nTvZEf",
         l2TzKTURL: new Uri("https://api.etherlink.tzkt.io"),
         l2ExplorerURL: new Uri("https://etherlink.tzkt.io"),
+        l2EVMRPCURL: new Uri("https://node.mainnet.etherlink.com"),
+        l2EVMChainID: 42793,
         // The contracts of the Ganesha update (May 2026); the earlier ones still answer but count for nothing.
         etherlinkGovernance: new Dictionary<EtherlinkGovernance.Process, string>
         {
@@ -391,6 +402,8 @@ public sealed record Network
         l2Rollup: "sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg",
         l2TzKTURL: new Uri("https://api.shadownet.etherlink.tzkt.io"),
         l2ExplorerURL: new Uri("https://shadownet.etherlink.tzkt.io"),
+        l2EVMRPCURL: new Uri("https://node.shadownet.etherlink.com"),
+        l2EVMChainID: 127823,
         l2EnabledByDefault: true,
         shieldedAvailable: true,
         shielded: ShieldedConfig.Shadownet);
@@ -420,6 +433,8 @@ public sealed record Network
         l2Rollup: "sr1BvTT7tVNneG2TeP18sixq57TxsZELebLu",
         l2TzKTURL: new Uri("https://api.previewnet.tezosx.tzkt.io"),
         l2ExplorerURL: new Uri("https://previewnet.tezosx.tzkt.io"),
+        l2EVMRPCURL: new Uri("https://evm.previewnet.tezosx.nomadic-labs.com"),
+        l2EVMChainID: 128064,
         l2Name: "Previewnet",
         l2Chain: "previewnet",
         l2EnabledByDefault: true,

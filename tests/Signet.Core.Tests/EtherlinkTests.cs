@@ -360,6 +360,114 @@ public class EtherlinkLiveTests
         Assert.True(await layer2.WaitForConfirmation(link.Hash) > 0);
         Assert.Equal(new EtherlinkAliasStatus.Linked(alias), await layer2.EtherlinkAliasStatusFor(wallet.Address));
     }
+
+    private static string FreshEVMAddress() => "0x" + Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(20));
+
+    /// <summary>Polls the EVM node for the receipt under the EVM-side <c>hash</c> (about 30 s).</summary>
+    private static async Task<EVMNode.Receipt?> EVMReceipt(EVMNode node, string hash)
+    {
+        for (var attempt = 0; attempt < 15; attempt++)
+        {
+            if (await node.ReceiptFor(hash) is { } receipt) return receipt;
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// EVM dApps: calls from a fresh tz1 through the gateway's <c>%call</c>, read back on the EVM
+    /// side. A plain transfer to a fresh EVM address arrives; raw calldata reaches a logging
+    /// contract with the alias as <c>msg.sender</c> and <c>tx.origin</c>; a call that reverts is refused
+    /// at the estimate. The two contracts were deployed on Previewnet for the spike of 28
+    /// November 2026 (upstream's <c>docs/spec/EVMdapps.md</c>); after a Previewnet reset those parts are
+    /// skipped with a note until they are deployed again.
+    /// </summary>
+    [Fact, Trait(Category.Name, Category.Network)]
+    public async Task CallsTheEVMSideOfPreviewnetFromATezosAccount()
+    {
+        var layer1 = new TaquitoChainService(Network.ShadownetPreviewnet);
+        var layer2Network = Network.ShadownetPreviewnet.Layer2!;
+        var layer2 = new TaquitoChainService(layer2Network);
+        var node = new EVMNode(layer2Network.L2EVMRPCURL!);
+        Assert.Equal(128064, await node.ChainID());
+        var (wallet, material) = await EtherlinkTestSupport.FundedShadownetTz1("evm-test", layer1);
+        var signer = new SigningKey.Secret(material.SecretKey, null, wallet.Address);
+        var alias = EtherlinkAlias.AddressFor(wallet.Address);
+        var deposit = await layer1.EstimateEtherlinkDeposit(wallet, 5);
+        await layer1.WaitForConfirmation((await layer1.SendEtherlinkDeposit(wallet, signer, 5, deposit.Limits!)).Hash);
+        Assert.True(await EtherlinkTestSupport.WaitForEtherlinkBalance(layer1, wallet.Address, 5));
+
+        async Task<EVMNode.Receipt> Run(EVMCall call)
+        {
+            var estimate = await layer2.EstimateEVMCall(wallet, call);
+            Assert.True(estimate.Burn == 0 && estimate.Fee < 0.01m);
+            var sent = await layer2.SendEVMCall(wallet, signer, call, estimate.Limits!);
+            TestContext.Current.SendDiagnosticMessage($"evm call {sent.Hash}");
+            Assert.True(await layer2.WaitForConfirmation(sent.Hash) > 0);
+            var hash = EVMCall.TransactionHashForOperation(sent.Hash)!;
+            return await EVMReceipt(node, hash) ?? throw new EVMNode.Failure.BadReply();
+        }
+
+        // A plain transfer of 1 tez to an address nobody has used.
+        var fresh = FreshEVMAddress();
+        var transfer = await Run(new EVMCall(fresh, null, "1000000000000000000"));
+        Assert.True(transfer.Succeeded && transfer.From == alias);
+        Assert.Equal("1000000000000000000", await node.BalanceOf(fresh));
+
+        const string logger = "0xa52e14cfd6b809da2ac1f0d4243fa590618d081a", reverter = "0xba717ce7c6e16b3bb9069c0fb77ae32afd1d0ac8";
+        if ((await node.CodeAt(logger)).Length <= 2 || (await node.CodeAt(reverter)).Length <= 2)
+        {
+            TestContext.Current.SendDiagnosticMessage("Previewnet has been reset: deploy the logger and reverter again (upstream docs/spec/EVMdapps.md) to run the rest");
+            return;
+        }
+        // Raw calldata with an unknown selector and 0.5 tez reaches the logger as it is.
+        var calldata = "c0ffee00" + string.Concat(Enumerable.Repeat("42", 40));
+        var logged = await Run(new EVMCall(logger, "0x" + calldata, "500000000000000000"));
+        var entry = logged.Logs.First(l => l.Address == logger);
+        string Word(int index) => entry.Data.Substring(2 + 64 * index, 64);
+        Assert.True(logged.Succeeded && logged.From == alias);
+        Assert.True(Word(0).EndsWith(alias[2..], StringComparison.Ordinal) && Word(1).EndsWith(alias[2..], StringComparison.Ordinal), "msg.sender and tx.origin are the alias");
+        Assert.Equal(500_000_000_000_000_000UL.ToString("x64", System.Globalization.CultureInfo.InvariantCulture), Word(2));
+        Assert.Equal(calldata, entry.Data[(2 + 64 * 3)..]);
+        // A reverting call is refused before anything is signed.
+        await Assert.ThrowsAnyAsync<Exception>(() => layer2.EstimateEVMCall(wallet, new EVMCall(reverter, "0xdeadbeef", null)));
+    }
+
+    /// <summary>
+    /// Send to a 0x address on Shadownet's Etherlink, the testnet people use: a fresh tz1 is
+    /// funded, deposits to Etherlink, and the Send sheet's model pays a fresh EVM address
+    /// through the gateway; the EVM node then shows the tez there, sent from the alias.
+    /// </summary>
+    [Fact, Trait(Category.Name, Category.Network)]
+    public async Task SendsTezToAnEVMAddressOnShadownetEtherlink()
+    {
+        var layer1 = new TaquitoChainService(Network.Shadownet);
+        var layer2Network = Network.Shadownet.Layer2!;
+        var layer2 = new TaquitoChainService(layer2Network);
+        var node = new EVMNode(layer2Network.L2EVMRPCURL!);
+        Assert.Equal(127823, await node.ChainID());
+        var (wallet, material) = await EtherlinkTestSupport.FundedShadownetTz1("evm-send-test", layer1);
+        var signer = new SigningKey.Secret(material.SecretKey, null, wallet.Address);
+        var deposit = await layer1.EstimateEtherlinkDeposit(wallet, 3);
+        await layer1.WaitForConfirmation((await layer1.SendEtherlinkDeposit(wallet, signer, 3, deposit.Limits!)).Hash);
+        Assert.True(await EtherlinkTestSupport.WaitForEtherlinkBalance(layer1, wallet.Address, 3));
+        var credited = await layer1.EtherlinkBalanceFor(wallet.Address);
+
+        var fresh = FreshEVMAddress();
+        var send = new SendViewModel(wallet, [wallet], layer2, credited, (_, _) => signer, implicitAccountsOnly: true, acceptsEVMAddresses: true)
+        {
+            RecipientText = fresh,
+            AmountText = "1.25",
+        };
+        Assert.NotNull(send.EVMRecipient);
+        await send.ProceedToConfirm();
+        Assert.True(send.CurrentStep is SendViewModel.Step.Confirm, send.ErrorMessage);
+        await send.Send();
+        Assert.True(send.CurrentStep is SendViewModel.Step.Confirmed, $"not confirmed: {send.ErrorMessage}");
+        var receipt = await EVMReceipt(node, send.EVMTransactionHash!);
+        Assert.True(receipt?.Succeeded == true && receipt.From == EtherlinkAlias.AddressFor(wallet.Address));
+        Assert.Equal("1250000000000000000", await node.BalanceOf(fresh));
+    }
 }
 
 /// <summary>

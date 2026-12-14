@@ -75,6 +75,13 @@ public interface IChainService
     Task<TransferEstimate> EstimateEtherlinkWithdrawal(Wallet wallet, decimal amount) => throw new ChainError.NotALayer2Service();
     /// <summary>A signing call: pays <c>amount</c> out to the same account on layer 1 after the rollup's challenge window.</summary>
     Task<SentOperation> SendEtherlinkWithdrawal(Wallet wallet, SigningKey signer, decimal amount, OperationLimits limits) => throw new ChainError.NotALayer2Service();
+    /// <summary>
+    /// An EVM call from the account's alias through the gateway's <c>%call</c> (EVM dApps), on a
+    /// Layer 2 service only. The estimate fails for a call that would revert.
+    /// </summary>
+    Task<TransferEstimate> EstimateEVMCall(Wallet wallet, EVMCall call) => throw new ChainError.NotALayer2Service();
+    /// <summary>A signing call: runs <c>call</c> on the EVM side with the approved <c>limits</c> (S14).</summary>
+    Task<SentOperation> SendEVMCall(Wallet wallet, SigningKey signer, EVMCall call, OperationLimits limits) => throw new ChainError.NotALayer2Service();
 
     /// <summary>
     /// Signs raw bytes (hex) with no watermark, e.g. a packed "Tezos Signed Message". Returns the

@@ -12,7 +12,8 @@ namespace Signet.App.Views;
 /// <summary>
 /// Send tez: compose (recipient + amount), confirm (you → them), then the result. With Layer 2
 /// on, the drop-down at the top left (<c>ChainSidePicker</c>) sends on Etherlink instead: the same
-/// account, through the Layer 2 Michelson node, to tz1, tz2 or tz3 accounts only. Both sides are
+/// account, through the Layer 2 Michelson node, to tz1, tz2 or tz3 accounts, or to a 0x address
+/// on its EVM side, paid through the gateway's <c>%call</c> (<c>EVMCall</c>). Both sides are
 /// captured when the sheet opens, each network with the chain service it talks to (S16, S31).
 /// </summary>
 public sealed partial class SendSheet : Sheet
@@ -118,7 +119,7 @@ public sealed partial class SendSheet : Sheet
     /// <summary>A send for the side in use, on that side's chain service (never the other's).</summary>
     private SendViewModel MakeSend() =>
         new(sender, wallets, Context.Chain, Context.Spendable, (wallet, passphrase) => model.SigningKeyFor(wallet, passphrase), Context.ImplicitAccountsOnly,
-            (wallet, passphrase) => model.ProofOfPossession(wallet, passphrase))
+            Context.AcceptsEVMAddresses, (wallet, passphrase) => model.ProofOfPossession(wallet, passphrase))
         {
             RememberedPassphraseExpiry = model.RememberedPassphraseExpiryFor,
         };
@@ -187,7 +188,9 @@ public sealed partial class SendSheet : Sheet
             Grid.SetColumn(available, 2);
             from.Children.Add(available);
         }
-        recipientText.PlaceholderText = send.ImplicitAccountsOnly
+        recipientText.PlaceholderText = send.AcceptsEVMAddresses
+            ? "tz1, tz2, tz3 or 0x address, name.tez, or an account"
+            : send.ImplicitAccountsOnly
             ? "tz1, tz2 or tz3 address, name.tez, or an account from your list"
             : "Address, name.tez, or an account from your list";
         max.IsEnabled = send.Spendable is not null;
@@ -197,7 +200,17 @@ public sealed partial class SendSheet : Sheet
     private void RenderCompose()
     {
         recipientStatus.Children.Clear();
-        if (send.Recipient is { } recipient)
+        if (send.EVMRecipient is { } evm)
+        {
+            recipientStatus.Children.Add(L2Logo(20));
+            recipientStatus.Children.Add(new TextBlock
+            {
+                Text = evm.Owner is { } owner ? $"{owner.Alias}’s EVM address" : $"EVM address on {network.Name}",
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            if (evm.IsVerified) recipientStatus.Children.Add(EVMVerificationTag());
+        }
+        else if (send.Recipient is { } recipient)
         {
             recipientStatus.Children.Add(new AccountAvatarView(recipient.Address, 20));
             recipientStatus.Children.Add(new TextBlock { Text = recipient.DisplayName, VerticalAlignment = VerticalAlignment.Center });
@@ -210,7 +223,7 @@ public sealed partial class SendSheet : Sheet
             recipientStatus.Children.Add(new ProgressRing { Width = 14, Height = 14, IsActive = true });
             recipientStatus.Children.Add(new TextBlock { Text = "Looking up name…", Foreground = Secondary });
         }
-        else if (send.RecipientText.Length > 0 && send.Suggestions.Count == 0 && send.ErrorMessage is null)
+        else if (send.RecipientText.Length > 0 && send.Suggestions.Count == 0 && send.ErrorMessage is null && !EVMAddress.LooksLike(send.RecipientText))
         {
             recipientStatus.Children.Add(Label("Not a valid address or .tez name", ""));
         }
@@ -220,7 +233,7 @@ public sealed partial class SendSheet : Sheet
         proofPassphrase.PlaceholderText = $"Password for “{send.Sender.Alias}”";
 
         suggestionList.Children.Clear();
-        if (send.Recipient is null)
+        if (!send.HasRecipient)
         {
             foreach (var wallet in send.Suggestions.Take(6))
             {
@@ -272,6 +285,28 @@ public sealed partial class SendSheet : Sheet
         return tag;
     }
 
+    /// <summary>One of our accounts' EVM addresses: Signet worked it out from the account itself.</summary>
+    private static Border EVMVerificationTag()
+    {
+        var color = (Brush)Application.Current.Resources["SystemFillColorSuccessBrush"];
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        row.Children.Add(new FontIcon { Glyph = "", FontSize = 11, Foreground = color });
+        row.Children.Add(new TextBlock { Text = "My account", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = color });
+        var tag = new Border
+        {
+            Child = row, CornerRadius = new CornerRadius(9), Padding = new Thickness(6, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center,
+            Background = (Brush)Application.Current.Resources["SystemFillColorSuccessBackgroundBrush"],
+        };
+        ToolTipService.SetToolTip(tag, "This is the EVM address of one of your accounts. Tez sent to it are passed on to that account.");
+        return tag;
+    }
+
+    private static Image L2Logo(double size) => new()
+    {
+        Source = Services.SvgLogo.Load($"Assets/{Brand.L2Logo}.svg", (int)(size * 2)),
+        Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center,
+    };
+
     // ---- Step 2 ----------------------------------------------------------------------------------
 
     private void BuildConfirm()
@@ -301,13 +336,15 @@ public sealed partial class SendSheet : Sheet
     {
         parties.Children.Clear();
         details.Children.Clear();
-        if (send.Recipient is not { } recipient || send.Amount is not { } amount) return;
+        if (send.Amount is not { } amount) return;
+        if (send.EVMRecipient is { } evm)
+        {
+            RenderConfirmEVM(evm, amount);
+            return;
+        }
+        if (send.Recipient is not { } recipient) return;
         AddParty(0, send.Sender.Address, send.Sender.Alias, send.Sender.Address.Shortened(), null);
-        var middle = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 28, 0, 0) };
-        middle.Children.Add(new FontIcon { Glyph = "", FontSize = 26, Foreground = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"] });
-        middle.Children.Add(new TextBlock { Text = AssetBalance.Format(amount, "tz"), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
-        Grid.SetColumn(middle, 1);
-        parties.Children.Add(middle);
+        AddArrow(amount);
         var subtitle = recipient.Domains.FirstOrDefault() is { } domain && domain != recipient.DisplayName ? domain : recipient.Address.Shortened();
         AddParty(2, recipient.Address, recipient.DisplayName, subtitle, VerificationTag(recipient));
 
@@ -331,6 +368,51 @@ public sealed partial class SendSheet : Sheet
             ((TextBlock)total.Children[0]).FontWeight = FontWeights.SemiBold;
             details.Children.Add(total);
         }
+    }
+
+    /// <summary>The confirm step for a 0x recipient: the account, the amount, and the EVM side's logo.</summary>
+    private void RenderConfirmEVM(SendViewModel.EVMRecipientInfo evm, decimal amount)
+    {
+        AddParty(0, send.Sender.Address, send.Sender.Alias, send.Sender.Address.Shortened(), null);
+        AddArrow(amount);
+        var stack = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        var logo = L2Logo(72);
+        logo.HorizontalAlignment = HorizontalAlignment.Center;
+        stack.Children.Add(logo);
+        stack.Children.Add(new TextBlock { Text = evm.DisplayName, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        stack.Children.Add(new TextBlock { Text = evm.Address.Shortened, Style = (Style)Application.Current.Resources["MonoText"], Foreground = Secondary, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        if (evm.IsVerified)
+        {
+            var tag = EVMVerificationTag();
+            tag.HorizontalAlignment = HorizontalAlignment.Center;
+            stack.Children.Add(tag);
+        }
+        Grid.SetColumn(stack, 2);
+        parties.Children.Add(stack);
+
+        details.Children.Add(LabeledContent("To", new TextBlock { Text = evm.Address.Checksummed, Style = (Style)Application.Current.Resources["MonoText"], IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap }));
+        details.Children.Add(LabeledContent("Where", new TextBlock
+        {
+            Text = $"{network.Name}, EVM side. Sent from your account through the {Brand.L2} gateway.",
+            FontSize = 12, Foreground = Secondary, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right, MaxWidth = 300,
+        }));
+        if (send.Estimate is { } estimate)
+        {
+            details.Children.Add(LabeledContent("Amount", new TextBlock { Text = AssetBalance.Format(amount, "tz") }));
+            details.Children.Add(LabeledContent("Fee", new TextBlock { Text = AssetBalance.Format(estimate.Fee, "tz") }));
+            var total = LabeledContent("Total", new TextBlock { Text = AssetBalance.Format(estimate.Total, "tz"), FontWeight = FontWeights.SemiBold });
+            ((TextBlock)total.Children[0]).FontWeight = FontWeights.SemiBold;
+            details.Children.Add(total);
+        }
+    }
+
+    private void AddArrow(decimal amount)
+    {
+        var middle = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 28, 0, 0) };
+        middle.Children.Add(new FontIcon { Glyph = "", FontSize = 26, Foreground = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"] });
+        middle.Children.Add(new TextBlock { Text = AssetBalance.Format(amount, "tz"), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
+        Grid.SetColumn(middle, 1);
+        parties.Children.Add(middle);
     }
 
     private void AddParty(int column, Address address, string name, string subtitle, UIElement? tag)
@@ -368,6 +450,13 @@ public sealed partial class SendSheet : Sheet
                 result.Children.Add(OperationLink(unknown.Hash));
                 result.Children.Add(Note("The operation was signed and handed to the node, but its answer did not arrive. Signet is watching the chain for it. Sending again sends the same signed operation, so it cannot be paid twice."));
                 break;
+        }
+        if (send.EVMTransactionHash is { } evmHash)
+        {
+            var hash = new TextBlock { Text = evmHash, Style = (Style)Application.Current.Resources["MonoText"], IsTextSelectionEnabled = true, TextTrimming = TextTrimming.CharacterEllipsis };
+            var row = LabeledContent("EVM transaction", hash);
+            ToolTipService.SetToolTip(row, $"The hash under which {Brand.L2}'s EVM side lists this payment, for EVM explorers such as Blockscout.");
+            result.Children.Add(row);
         }
         if (send.Sent?.OriginatedAddress is { } contract)
             result.Children.Add(LabeledContent("Contract address", new TextBlock { Text = contract, Style = (Style)Application.Current.Resources["MonoText"], IsTextSelectionEnabled = true }));
