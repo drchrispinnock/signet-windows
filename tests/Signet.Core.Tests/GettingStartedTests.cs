@@ -81,15 +81,15 @@ public class GettingStartedTests
     [Fact]
     public void TheAppBundlesTheChapterAndItsPictures()
     {
-        var manuscript = Path.Combine(TestSupport.RepositoryRoot, "upstream", "manuscript");
-        var html = Markua.Html(File.ReadAllText(Path.Combine(manuscript, "110-starting.md")), "Getting Started");
+        var bundle = Path.Combine(TestSupport.RepositoryRoot, "upstream", "Signet", "Resources", "GettingStarted");
+        var html = Markua.Html(File.ReadAllText(Path.Combine(bundle, "110-starting.md")), "Getting Started");
         Assert.Contains("<h1 id=\"ID110-starting_1_Getting\">Getting started</h1>", html, StringComparison.OrdinalIgnoreCase);
         var pictures = Regex.Matches(html, "<img src=\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
         Assert.True(pictures.Count >= 10);
         foreach (var picture in pictures)
-            Assert.True(File.Exists(Path.Combine(manuscript, "resources", picture)), picture);
+            Assert.True(File.Exists(Path.Combine(bundle, picture)), picture);
         var project = File.ReadAllText(Path.Combine(TestSupport.RepositoryRoot, "src", "Signet.App", "Signet.App.csproj"));
         foreach (var folder in pictures.Select(p => p.Split('/')[0]).Distinct())
-            Assert.Contains($@"upstream\manuscript\resources\{folder}\**", project);
+            Assert.Contains($@"upstream\Signet\Resources\GettingStarted\{folder}\**", project);
     }
 }

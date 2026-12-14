@@ -8,7 +8,7 @@ namespace Signet.App.Views;
 
 /// <summary>
 /// Help › Getting Started (upstream's <c>GettingStartedView</c>): the book's Getting Started chapter
-/// (<c>upstream/manuscript/110-starting.md</c> and its screenshots, linked into the app's
+/// (upstream's copy, <c>upstream/Signet/Resources/GettingStarted/110-starting.md</c>, and its screenshots, linked into the app's
 /// <c>Book</c> folder by <c>Signet.App.csproj</c>) rendered by <c>Markua</c> in a window of its own.
 /// Links within the chapter scroll; every other link opens in the browser.
 ///

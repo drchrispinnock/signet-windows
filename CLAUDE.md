@@ -511,8 +511,10 @@ Windows-specific porting notes:
 - Getting Started (upstream `39a7ad9`, `0ec0a21`, `d60540a`, `652dad1`): `Markua` in Core (`Html`
   takes the pictures' Content-Security-Policy source, `file:` upstream) and `GettingStartedWindow`
   in the app, opened from "Getting Started" at the end of the burger menu beside "Signet Website"
-  (Windows has no Help menu). The chapter and `manuscript/resources/110` and `120` are linked into the
-  app's `Book` folder by `Signet.App.csproj`, never copied; re-pinning the submodule updates them.
+  (Windows has no Help menu). The chapter and its `110` and `120` pictures (upstream's own copy in
+  `Signet/Resources/GettingStarted` since `33b78d5`, when the manuscript left upstream) are linked
+  into the app's `Book` folder by `Signet.App.csproj`, never copied; re-pinning the submodule
+  updates them.
   The page is WebView2 with JavaScript off; the chapter and its pictures are served under
   `https://signet-book.example/` through `WebResourceRequested`, every other link goes to the
   browser. `GettingStartedTests.TheAppBundlesTheChapterAndItsPictures` checks the submodule's
