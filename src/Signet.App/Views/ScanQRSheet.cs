@@ -319,6 +319,14 @@ public sealed partial class ScanQRSheet : Sheet
                 }
                 Finish(new WalletViewModel.ScanHandoff.Pair(pairing.Code));
                 return;
+            case QRPayload.WalletConnectContent walletConnect:
+                if (!model.Wallets.Any(w => w.KeyKind.CanSign() && w.Address.IsUsableOnEtherlink))
+                {
+                    note = "That is an EVM dApp's WalletConnect code. Signet needs a tz1, tz2 or tz3 account it can sign for; create or import one first.";
+                    break;
+                }
+                Finish(new WalletViewModel.ScanHandoff.WalletConnect(walletConnect.Uri));
+                return;
             case QRPayload.SecretKey key:
                 Finish(new WalletViewModel.ScanHandoff.ImportKey(new ImportPrefill.SecretKey(key.Key)));
                 return;

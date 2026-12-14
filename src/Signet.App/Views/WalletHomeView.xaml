@@ -39,6 +39,8 @@
                 </Button>
             </Grid>
             <StackPanel Grid.Row="1" Spacing="16">
+                <!-- A dApp being connected from a link, a scan or the dApps sheet; collapsed otherwise. -->
+                <ContentPresenter x:Name="ConnectingHost" Visibility="Collapsed" />
                 <!-- Tezos Domains names expiring soon (domain expiry reminders); collapsed when there are none. -->
                 <ContentPresenter x:Name="NoticeHost" Visibility="Collapsed" />
                 <ContentPresenter x:Name="ActionsHost" />

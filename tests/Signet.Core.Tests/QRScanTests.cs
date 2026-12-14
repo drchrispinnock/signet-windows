@@ -163,10 +163,12 @@ public class QRScanTests
         model.RoutePendingScan();
         Assert.False(model.IsPresentingConnectDApp || model.IsPresentingImportAccount || model.IsPresentingAddAddress || model.IsPresentingSend);
 
+        // A pairing code pairs at once, as a browser link does; the dashboard shows the wait.
+        model.PairDAppOverride = _ => Task.FromResult("dApp");
         model.PendingScan = new WalletViewModel.ScanHandoff.Pair("CODE");
         model.RoutePendingScan();
         Assert.Null(model.PendingScan);
-        Assert.True(model.IsPresentingConnectDApp && model.PendingPairingCode == "CODE");
+        Assert.False(model.IsPresentingConnectDApp);
 
         model.PendingScan = new WalletViewModel.ScanHandoff.ImportKey(new ImportPrefill.SecretKey(SecretKey));
         model.RoutePendingScan();

@@ -239,11 +239,13 @@ public sealed partial class DAppConnectionManager : ObservableObject
 
     /// <summary>
     /// Revokes a grant. Requests that grant covered are refused too, so revocation takes effect
-    /// on what is already queued (S08).
+    /// on what is already queued (S08). When it was the dApp's last grant the session ends and
+    /// the dApp is sent Octez Connect's disconnect message first, so it stops showing the account
+    /// as connected (many wallets never send it).
     /// </summary>
     public async Task Disconnect(DAppPermission permission)
     {
-        try { await Call("octezConnectRemovePermission", 30, permission.AccountIdentifier, permission.SenderId); } catch (Exception) { }
+        try { await Call("octezConnectDisconnect", 30, permission.AccountIdentifier, permission.SenderId); } catch (Exception) { }
         await ReloadPermissions();
         await RejectPending(r => r.App.SenderId == permission.SenderId && !r.IsPermission);
     }

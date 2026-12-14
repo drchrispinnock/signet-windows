@@ -34,11 +34,14 @@ public sealed partial class WalletHomeView : UserControl
         UpdaterService.Shared.PropertyChanged += UpdaterChanged;
         dapps = model.Dapps;
         dapps.PropertyChanged += DAppsChanged;
+        walletConnect = model.WalletConnect;
+        walletConnect.PropertyChanged += WalletConnectChanged;
         Update();
         UpdateBalances();
         Models.ExperimentalFeatures.Changed += ExperimentalChanged;
         Unloaded += (_, _) => Models.ExperimentalFeatures.Changed -= ExperimentalChanged;
         UpdateNotice();
+        UpdateConnecting();
         // Domain expiry reminders: at launch, then once a day while Signet runs (not in the preview window).
         if (!App.IsPreview)
         {
@@ -74,6 +77,9 @@ public sealed partial class WalletHomeView : UserControl
             case nameof(WalletViewModel.ExpiringDomains) or nameof(WalletViewModel.ExpiringDomainsDismissed):
                 UpdateNotice();
                 break;
+            case nameof(WalletViewModel.DappConnecting):
+                UpdateConnecting();
+                break;
             case nameof(WalletViewModel.ErrorMessage):
                 ErrorLine.Text = model.ErrorMessage ?? "";
                 ErrorLine.Visibility = model.ErrorMessage is null ? Visibility.Collapsed : Visibility.Visible;
@@ -88,10 +94,29 @@ public sealed partial class WalletHomeView : UserControl
                 dapps.PropertyChanged += DAppsChanged;
                 _ = PresentSheets();
                 break;
+            case nameof(WalletViewModel.WalletConnect):
+                walletConnect.PropertyChanged -= WalletConnectChanged;
+                walletConnect = model.WalletConnect;
+                walletConnect.PropertyChanged += WalletConnectChanged;
+                _ = PresentSheets();
+                break;
         }
     }
 
     private DAppConnectionManager dapps;
+    private WalletConnectManager walletConnect;
+
+    /// <summary>A WalletConnect proposal or request reached the front of its queue (upstream's <c>.sheet(item:)</c>).</summary>
+    private void WalletConnectChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WalletConnectManager.Current)) _ = PresentSheets();
+    }
+
+    private void UpdateConnecting()
+    {
+        ConnectingHost.Content = model.DappConnecting is { } connecting ? new DAppConnectingNotice(model, connecting) : null;
+        ConnectingHost.Visibility = model.DappConnecting is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     // ---- Domain expiry reminders (upstream SignetApp.checkDomainReminders and DomainReminderService) ----
 
@@ -222,7 +247,9 @@ public sealed partial class WalletHomeView : UserControl
         ContentDialog? dialog = null;
         Action? reset = null;
         if (model.Dapps.Current is { } request) { dialog = new DAppRequestSheet(model, request); reset = () => { }; }
-        else if (model.IsPresentingConnectDApp) { dialog = new ConnectDAppSheet(model); reset = () => model.IsPresentingConnectDApp = false; }
+        else if (model.WalletConnect.Current is WalletConnectManager.Item.ProposalItem proposal) { dialog = new WalletConnectProposalSheet(model, proposal.Proposal); reset = () => { }; }
+        else if (model.WalletConnect.Current is WalletConnectManager.Item.RequestItem request2) { dialog = new WalletConnectRequestSheet(model, request2.Request); reset = () => { }; }
+        else if (model.IsPresentingConnectDApp) { dialog = new DAppsSheet(model); reset = () => model.IsPresentingConnectDApp = false; }
         else if (model.IsPresentingScanQR)
         {
             dialog = new ScanQRSheet(model);

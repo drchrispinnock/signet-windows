@@ -9,6 +9,8 @@ public abstract record QRPayload
 {
     /// <summary>An Octez Connect / Beacon pairing code, bare or carried by a <c>…?type=tzip10&amp;data=…</c> link.</summary>
     public sealed record Pairing(string Code) : QRPayload;
+    /// <summary>A WalletConnect v2 pairing URI (<c>wc:…@2?…</c>) from an EVM dApp, for Etherlink.</summary>
+    public sealed record WalletConnectContent(string Uri) : QRPayload;
     /// <summary>A tz1 to tz6 or KT1 address.</summary>
     public sealed record AddressContent(Address Address) : QRPayload;
     /// <summary>A base58 public key (edpk, sppk, p2pk, BLpk, mdpk); its address is derived before use.</summary>
@@ -51,6 +53,7 @@ public abstract record QRPayload
             return KeyPart.FromText(text) is { } part ? new KeyPartContent(part) : new Unknown();
         if (text.StartsWith(UniformResource.Scheme, StringComparison.OrdinalIgnoreCase)) return UniformResourceOf(text);
         if (AirGapLink(text) is { } airGap) return airGap;
+        if (WalletConnect.LooksLike(text)) return new WalletConnectContent(text);
         if (DAppPairingLink.CodeFromScanned(text) is { } code) return new Pairing(code);
 
         // Some wallets write an address as a `tezos:` URI.

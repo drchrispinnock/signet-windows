@@ -238,7 +238,8 @@ tree), and the hashes cited here are the new ones. Ported:
 - dApps (Octez Connect / TZIP-10): `DAppRequest` at HEAD (sender id from the message only,
   `SameEndpoint`, `EndpointDescription`, `DAppPreparedBatch`), `DAppConnectionManager` (grants
   rechecked before signing, S08; undelivered replies, S17; shared start/stop, S18; 16 pending,
-  S19), `ConnectDAppSheet` (with `DAppIconView`) and `DAppRequestSheet`; "dApps…" and
+  S19), `DAppsSheet` (with `DAppIconView`; one sheet for both kinds of code since upstream
+  `7e92923`) and `DAppRequestSheet`; "dApps…" and
   Ctrl+Shift+D. `WalletViewModel` builds one manager per wallet directory on
   `<wallet dir>\octez-connect.json` and replaces it on a directory change. Bridge events arrive
   on the bridge thread and are posted to the UI thread through the `SynchronizationContext` the
@@ -414,6 +415,28 @@ Windows-specific porting notes:
   `EVMRecipient` type is `EVMRecipientInfo` (the property takes the name). The live
   `EtherlinkLiveTests.CallsTheEVMSideOfPreviewnetFromATezosAccount` and
   `SendsTezToAnEVMAddressOnShadownetEtherlink` fund through the Shadownet faucet.
+- WalletConnect (upstream `f98af70`..`f94cdd7`): EVM dApps on Etherlink, the account acting as its
+  alias. The protocol is the bridge's library; the host gives it sockets (`BridgeWebSocket.cs`:
+  `IBridgeWebSocket`, `ClientBridgeWebSocket` over `System.Net.WebSockets` with no proxy or
+  cookies, and `WalletConnectSocketPolicy`, which allows wss://relay.walletconnect.org only)
+  through `TaquitoBridge.WebSocketFactory` and the `websocketOpen`/`Send`/`Close` natives (four at
+  most, closed when the context is discarded). `WalletConnect` (models, `Snapshot.From`),
+  `WalletConnectManager` and `WalletConnectStorage` (`<wallet dir>\walletconnect.json`, a
+  `PrivateFile`) in Core; `WalletViewModel+WalletConnect.cs` (`WalletConnectChain`,
+  `EVMCodeReader`, the alias check and link for any account on any Etherlink through
+  `EstimateEtherlinkLinkFor`/`LinkToEtherlink(wallet, chain, …)`, `ChainServiceFor`) and
+  `WalletViewModel+DAppPairing.cs` (`DAppCodeKind`, `StartPairing`, `ConnectDApp`: links and scans
+  pair without a sheet and the dashboard shows `DAppConnectingNotice` until the first request);
+  `WalletConnectProposalSheet`/`WalletConnectRequestSheet` (`WalletConnectSheets.cs`), queued by
+  the home view after the Octez Connect request. Experimental "Show EVM address"
+  (`ShowEVMAddress`, the header's EVM line, `LinkedEVMAddress`); Receive shows EIP-55. The
+  project id is `AssemblyMetadata` `SignetWalletConnectProjectID` in `Signet.App.csproj`
+  (upstream: Info.plist), read from the entry assembly, so the tests have none. Naming:
+  upstream's `dappConnecting` is `DappConnecting` (as `Dapps`), its `DAppConnecting(_:)` kind
+  initialiser `DAppCodeKindExtensions.From`, `estimateEtherlinkLink(for:on:)`
+  `EstimateEtherlinkLinkFor`, `QRPayload.walletConnect` `WalletConnectContent`. The session
+  tests play the dApp with NSec's X25519 and HKDF and .NET's ChaCha20-Poly1305 (upstream:
+  CryptoKit) against the real bridge behind a fake relay.
 - Move assets, token and domain transfers (upstream `fb9eb62`, `ebdbd7d`, `fd6331f`, `1f373e7`):
   `WalletViewModel+MoveAssets.cs` and `MoveAssetsSheet` (Windows: Back is the dialog's secondary
   button); `TokenTransferRequest.TezMutez` and `Records` (an init property, not a positional

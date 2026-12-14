@@ -83,7 +83,14 @@ public sealed partial class ReceiveSheet : Sheet
         Render();
     }
 
-    private string? Address => side == ChainSide.Tezos ? wallet.Address.Value : alias is AliasState.Linked linked ? linked.Evm : null;
+    // EIP-55 mixed case, as EVM wallets show it, so a mistyped character is caught.
+    private string? Address => side == ChainSide.Tezos ? wallet.Address.Value : alias is AliasState.Linked linked ? Checksummed(linked.Evm) : null;
+
+    private static string Checksummed(string evm)
+    {
+        try { return new EVMAddress(evm).Checksummed; }
+        catch (EVMAddress.Problem) { return evm; }
+    }
 
     private bool NeedsPassphrase => model?.NeedsPassphraseFor(wallet) ?? wallet.KeyKind == KeyKind.Encrypted;
 

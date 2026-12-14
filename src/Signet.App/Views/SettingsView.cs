@@ -278,6 +278,21 @@ public sealed partial class SettingsView : Sheet
         DescribeConsolidated();
         Form.Children.Add(consolidates);
         Form.Children.Add(consolidatedNote);
+
+        var showsEVM = new ToggleSwitch { Header = "Show EVM address", IsOn = UserDefaults.Standard.Bool(ShowEVMAddress.Key) };
+        var evmNote = Note("");
+        void DescribeEVM() => evmNote.Text = showsEVM.IsOn
+            ? $"Under the account's Tezos address, the header shows its address on {Brand.L2}'s EVM side, once the account is linked there (Receive › EVM)."
+            : "The header shows the account's Tezos address only.";
+        showsEVM.Toggled += (_, _) =>
+        {
+            UserDefaults.Standard.Set(ShowEVMAddress.Key, showsEVM.IsOn);
+            DescribeEVM();
+            _ = model.RefreshLinkedEVMAddress();
+        };
+        DescribeEVM();
+        Form.Children.Add(showsEVM);
+        Form.Children.Add(evmNote);
     }
 
     // ---- Developer (upstream's developerSection) ----------------------------------------------------

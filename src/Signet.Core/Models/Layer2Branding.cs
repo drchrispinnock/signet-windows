@@ -102,6 +102,18 @@ public static class ConsolidatedBalances
 }
 
 /// <summary>
+/// Experimental: show the account's EVM address under its Tezos address in the header, once
+/// the address is linked on the network's Etherlink (an unlinked one would invite tez that get
+/// stuck). Preference <c>showEVMAddress</c>, off by default; ignored under the test host.
+/// </summary>
+public static class ShowEVMAddress
+{
+    public const string Key = "showEVMAddress";
+
+    public static bool IsOn => !UserDefaults.IsTestHost && UserDefaults.Standard.Bool(Key);
+}
+
+/// <summary>
 /// Windows: a change to an experimental setting is announced here, so the dashboard redraws
 /// (upstream's <c>@AppStorage</c> and <c>.id(branding)</c> on <c>WalletHomeView</c>).
 /// </summary>

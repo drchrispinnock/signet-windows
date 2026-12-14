@@ -120,22 +120,24 @@ public sealed partial class WalletViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CurrentMultisigProposals))]
     private IReadOnlyList<MultisigProposal> multisigProposals = [];
 
-    /// <summary>A pairing code that arrived by URL, waiting for the Connect dApp sheet to pick it up.</summary>
-    [ObservableProperty] private string? pendingPairingCode;
-
     /// <summary>
-    /// Handles a <c>signet://</c> link. Only TZIP-10 pairing links are understood; the code is handed
-    /// to the Connect dApp sheet, which pairs and reports as if it had been pasted.
+    /// Handles a <c>signet://</c> link: an Octez Connect (TZIP-10) or WalletConnect pairing link.
+    /// Nothing opens for it: Signet pairs straight away, the dashboard says it is connecting,
+    /// and the dApp's own request (permission or proposal) is the first sheet the user sees.
     /// </summary>
     public void HandleIncomingURL(Uri url)
     {
+        if (Models.WalletConnect.LooksLike(url.AbsoluteString()))
+        {
+            ConnectDApp(url.AbsoluteString());
+            return;
+        }
         if (DAppPairingLink.Code(url) is not { } code)
         {
             ErrorMessage = "Signet does not understand that link.";
             return;
         }
-        PendingPairingCode = code;
-        IsPresentingConnectDApp = true;
+        ConnectDApp(code);
     }
 
     /// <summary>dApp connections over Octez Connect (TZIP-10).</summary>
@@ -166,6 +168,7 @@ public sealed partial class WalletViewModel : ObservableObject
     public abstract record ScanHandoff
     {
         public sealed record Pair(string Code) : ScanHandoff;
+        public sealed record WalletConnect(string Uri) : ScanHandoff;
         public sealed record ImportKey(ImportPrefill Prefill) : ScanHandoff;
         public sealed record AddAddress(Address Address) : ScanHandoff;
         public sealed record Send(Address Address) : ScanHandoff;
@@ -183,8 +186,10 @@ public sealed partial class WalletViewModel : ObservableObject
         switch (handoff)
         {
             case ScanHandoff.Pair pair:
-                PendingPairingCode = pair.Code;
-                IsPresentingConnectDApp = true;
+                ConnectDApp(pair.Code);
+                break;
+            case ScanHandoff.WalletConnect walletConnect:
+                ConnectDApp(walletConnect.Uri);
                 break;
             case ScanHandoff.ImportKey import:
                 ImportPrefill = import.Prefill;
@@ -680,8 +685,10 @@ public sealed partial class WalletViewModel : ObservableObject
         IMultisigProposalStore? proposalStore = null,
         ILedgerService? ledger = null,
         bool dappDiagnostics = false,
-        Func<int>? passwordCacheMinutes = null)
+        Func<int>? passwordCacheMinutes = null,
+        Func<string?, WalletConnectManager>? walletConnectFactory = null)
     {
+        this.walletConnectFactory = walletConnectFactory ?? (_ => new WalletConnectManager(new WalletConnectStorage(null), null, null));
         this.passwordCacheMinutes = passwordCacheMinutes ?? (() => PasswordCacheSettings.Minutes());
         passphraseCache.OnChange = () => PassphraseCacheRevision++;
         this.backupSettings = backupSettings;
@@ -751,6 +758,8 @@ public sealed partial class WalletViewModel : ObservableObject
         startsDApps = startDApps;
         dapps = MakeDApps(dappStorage ?? (directory is not null ? dappStorageFactory?.Invoke(directory) : null) ?? new InMemoryBridgeStorage());
         if (startDApps && Wallets.Count > 0) _ = dapps.Start();
+        this.walletConnect = this.walletConnectFactory(directory);
+        if (startDApps) _ = StartWalletConnect(this.walletConnect);
 
         // A new head means balances or history may have moved; refresh (not while one is running).
         NodeMonitor.OnNewHead = level =>
@@ -879,6 +888,7 @@ public sealed partial class WalletViewModel : ObservableObject
         ImportableWalletCount = CountImportable(importSource, Wallets);
         OnPropertyChanged(nameof(IsUsingDefaultWalletDirectory));
         ReplaceDApps(directory);
+        ReplaceWalletConnect(directory);
         ClearChainData();
         _ = Refresh();
         _ = BackUp();
@@ -928,6 +938,7 @@ public sealed partial class WalletViewModel : ObservableObject
         // Which accounts are Etherlink voting keys is checked beside this account's load and
         // apart from it, so a failing balance or history read cannot hide Governance.
         var votingKeys = CheckEtherlinkVotingKeys();
+        var evmAlias = RefreshLinkedEVMAddress();
 
         var snapshot = new Snapshot();
         // Every load starts at once, as upstream's `async let`s do; one that throws before it
@@ -978,6 +989,7 @@ public sealed partial class WalletViewModel : ObservableObject
         }
         Observe(holdings, names, history, delegation, etherlink, etherlinkHistory, etherlinkHoldings, shielded);
         await votingKeys;
+        await evmAlias;
 
         // Publish only into the context the load was started for.
         if (CurrentContext != mine) return;
@@ -1576,6 +1588,12 @@ public sealed partial class WalletViewModel : ObservableObject
     public Task<TransferEstimate> EstimateEtherlinkLink()
     {
         if (SelectedWallet is not { } wallet || Layer2Chain is not { } chain) throw new ChainError.NoEtherlinkNode();
+        return EstimateEtherlinkLinkFor(wallet, chain);
+    }
+
+    /// <summary>The same for any account of ours on any Layer 2 service (WalletConnect sessions pick both).</summary>
+    public Task<TransferEstimate> EstimateEtherlinkLinkFor(Wallet wallet, IChainService chain)
+    {
         if (!wallet.Address.IsUsableOnEtherlink || !wallet.KeyKind.CanSign()) throw new SendViewModel.SendError.NoSecretKey();
         return chain.EstimateEtherlinkLink(wallet);
     }
@@ -1586,9 +1604,15 @@ public sealed partial class WalletViewModel : ObservableObject
     /// <c>EtherlinkAliasStatusForSelected</c> reports it linked. The account pays the fee on Etherlink, so it
     /// needs a little tez there first (the Bridge sheet moves some).
     /// </summary>
-    public async Task<(string Hash, int Level)> LinkToEtherlink(OperationLimits? limits, string? passphrase)
+    public Task<(string Hash, int Level)> LinkToEtherlink(OperationLimits? limits, string? passphrase)
     {
         if (SelectedWallet is not { } wallet || Layer2Chain is not { } chain) throw new ChainError.NoEtherlinkNode();
+        return LinkToEtherlink(wallet, chain, limits, passphrase);
+    }
+
+    /// <summary>The same for any account of ours on any Layer 2 service.</summary>
+    public async Task<(string Hash, int Level)> LinkToEtherlink(Wallet wallet, IChainService chain, OperationLimits? limits, string? passphrase)
+    {
         if (limits is null) throw new WalletError.NotEstimated();
         if (!wallet.Address.IsUsableOnEtherlink) throw new SendViewModel.SendError.NoSecretKey();
         // Never link on a kernel older than Etherlink 8.0: it would make the old alias, which
@@ -1711,6 +1735,34 @@ public sealed partial class WalletViewModel : ObservableObject
     /// between tz accounts on the rollup; <c>null</c> unless Layer 2 is on with a node.
     /// </summary>
     public IChainService? Layer2Chain => Network.Layer2 is { } layer2 ? chainFactory(layer2) : null;
+
+    /// <summary>
+    /// The selected account's EVM alias, only once it is linked on this network's Etherlink and
+    /// only while the experimental "Show EVM address" is on (<c>ShowEVMAddress</c>): the header shows
+    /// it under the Tezos address. <c>null</c> otherwise, and while unknown.
+    /// </summary>
+    [ObservableProperty] private string? linkedEVMAddress;
+    private string? linkedEVMAddressKey;
+
+    public async Task RefreshLinkedEVMAddress()
+    {
+        if (!ShowEVMAddress.IsOn || SelectedWallet is not { } wallet || !wallet.Address.IsUsableOnEtherlink || Layer2Chain is not { } chain)
+        {
+            LinkedEVMAddress = null;
+            linkedEVMAddressKey = null;
+            return;
+        }
+        string Key(Address address) => $"{Network.Name}|{Network.L2RPCURL?.AbsoluteString() ?? ""}|{address.Value}";
+        var key = Key(wallet.Address);
+        if (linkedEVMAddressKey != key) LinkedEVMAddress = null;
+        EtherlinkAliasStatus? status;
+        try { status = await chain.EtherlinkAliasStatusFor(wallet.Address); }
+        catch (Exception) { status = null; }
+        // The account or network may have changed while the node was asked.
+        if (SelectedWallet?.Address != wallet.Address || Key(wallet.Address) != key) return;
+        linkedEVMAddressKey = key;
+        if (status is not null) LinkedEVMAddress = status.IsLinked ? status.EvmAddress : null;
+    }
 
     /// <summary>The selected account's tez on Etherlink as last loaded, or <c>null</c> when unknown.</summary>
     public decimal? EtherlinkSpendable =>

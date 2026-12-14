@@ -38,7 +38,7 @@ public sealed partial class WalletIdentityView : UserControl
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(WalletViewModel.SelectedWallet) or nameof(WalletViewModel.Wallets) or nameof(WalletViewModel.Domains)
-            or nameof(WalletViewModel.SessionWallets))
+            or nameof(WalletViewModel.SessionWallets) or nameof(WalletViewModel.LinkedEVMAddress))
             Update();
     }
 
@@ -64,6 +64,7 @@ public sealed partial class WalletIdentityView : UserControl
         if (wallet.IsSessionOnly) Tags.Children.Add(SessionTag());
 
         DomainList.Children.Clear();
+        if (ShowEVMAddress.IsOn && EVM(model.LinkedEVMAddress) is { } evm) DomainList.Children.Add(EVMLine(evm));
         foreach (var domain in model.Domains)
         {
             // One line, cut with an ellipsis (WinUI has no middle truncation), the whole name as the tooltip.
@@ -126,6 +127,45 @@ public sealed partial class WalletIdentityView : UserControl
         border.Child = row;
         ToolTipService.SetToolTip(border, "A paper key held in memory only. It is not in the wallet directory or any backup and is forgotten when Signet quits. Use Remember key… in the menu to keep it.");
         return border;
+    }
+
+    private static EVMAddress? EVM(string? text)
+    {
+        if (text is null) return null;
+        try { return new EVMAddress(text); }
+        catch (EVMAddress.Problem) { return null; }
+    }
+
+    /// <summary>
+    /// The account's EVM address (experimental "Show EVM address"), only once it is linked,
+    /// shortened and set like the Tezos address.
+    /// </summary>
+    private static StackPanel EVMLine(EVMAddress evm)
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var full = evm.Checksummed;
+        // Cut and set exactly like the Tezos address above it.
+        var text = new TextBlock
+        {
+            Text = $"{full[..11]}...{full[^8..]}", Style = (Style)Application.Current.Resources["MonoText"],
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"], VerticalAlignment = VerticalAlignment.Center,
+            IsTextSelectionEnabled = true,
+        };
+        ToolTipService.SetToolTip(text, $"{full}, this account on {Brand.L2}'s EVM side");
+        line.Children.Add(text);
+        var icon = new FontIcon { Glyph = "\uE8C8", FontSize = 14 };
+        var copy = new Button { Content = icon, Padding = new Thickness(6, 4, 6, 4), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
+        ToolTipService.SetToolTip(copy, "Copy EVM address");
+        AutomationProperties.SetName(copy, "Copy EVM address");
+        copy.Click += async (_, _) =>
+        {
+            Pasteboard.SetString(full);
+            icon.Glyph = "\uE73E";
+            await Task.Delay(1500);
+            icon.Glyph = "\uE8C8";
+        };
+        line.Children.Add(copy);
+        return line;
     }
 
     private async void CopyAddress(object sender, RoutedEventArgs e)

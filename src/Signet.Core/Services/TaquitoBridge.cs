@@ -128,6 +128,20 @@ public sealed class TaquitoBridge
     }
     private OperationJournal operationJournal = new();
 
+    /// <summary>
+    /// Opens sockets for <c>NativeWebSocket</c>; <c>null</c> (the default) refuses every one. Only the
+    /// WalletConnect bridge is given one (<c>WalletConnectSocketPolicy.Factory</c>).
+    /// </summary>
+    public BridgeWebSocketFactory? WebSocketFactory
+    {
+        get { lock (gate) return webSocketFactory; }
+        set { lock (gate) webSocketFactory = value; }
+    }
+    private BridgeWebSocketFactory? webSocketFactory;
+    /// <summary>Open sockets by the JavaScript id; bridge thread only.</summary>
+    private readonly Dictionary<int, IBridgeWebSocket> sockets = [];
+    public const int MaxSockets = 4;
+
     /// <summary>Receives JSON events pushed from JavaScript (dApp requests). Called on the bridge thread.</summary>
     public Action<string>? EventHandler
     {
@@ -296,6 +310,8 @@ public sealed class TaquitoBridge
         timers.Clear();
         foreach (var (_, lease) in ledgerLeases) LedgerSessions.Shared.Release(lease.Lease, lease.Device);
         ledgerLeases.Clear();
+        foreach (var (_, socket) in sockets) socket.Close();
+        sockets.Clear();
         foreach (var (_, pending) in calls)
         {
             pending.Deadline?.Dispose();
@@ -418,6 +434,10 @@ public sealed class TaquitoBridge
           storageSet: function (key, value) { __signet_host.storageSet(String(key), String(value)); },
           storageDelete: function (key) { __signet_host.storageDelete(String(key)); },
           octezConnectEvent: function (json) { __signet_host.octezConnectEvent(String(json)); },
+          walletConnectEvent: function (json) { __signet_host.octezConnectEvent(String(json)); },
+          websocketOpen: function (id, url) { __signet_host.websocketOpen(Number(id), String(url)); },
+          websocketSend: function (id, text) { __signet_host.websocketSend(Number(id), String(text)); },
+          websocketClose: function (id) { __signet_host.websocketClose(Number(id)); },
           operationRead: function () { return __signet_host.operationRead(); },
           operationSave: function (json) { return __signet_host.operationSave(String(json)); },
           operationRemove: function (hash) { return __signet_host.operationRemove(String(hash)); },
@@ -537,6 +557,69 @@ public sealed class TaquitoBridge
 
         [ScriptMember("remoteSign")]
         public void RemoteSign(double id, string json) => bridge.RemoteSign((int)id, json);
+
+        [ScriptMember("websocketOpen")]
+        public void WebSocketOpen(double id, string url) => bridge.WebSocketOpen((int)id, url);
+
+        [ScriptMember("websocketSend")]
+        public void WebSocketSend(double id, string text)
+        {
+            if (bridge.sockets.TryGetValue((int)id, out var socket)) socket.Send(text);
+        }
+
+        [ScriptMember("websocketClose")]
+        public void WebSocketClose(double id)
+        {
+            if (bridge.sockets.Remove((int)id, out var socket)) socket.Close();
+        }
+    }
+
+    // ---- WebSockets ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// <c>__signet.websocketOpen</c>; events come back on the bridge thread through
+    /// <c>__signet_websocketEvent(id, kind, data)</c>, and only to the context that opened the socket.
+    /// </summary>
+    private void WebSocketOpen(int id, string urlString)
+    {
+        var owner = generation;
+        void Deliver(BridgeWebSocketEvent e) => Post(() =>
+        {
+            if (owner != generation || !sockets.ContainsKey(id)) return;
+            var (kind, data) = e switch
+            {
+                BridgeWebSocketEvent.Message message => ("message", message.Text),
+                BridgeWebSocketEvent.Closed closed => ("close", closed.Reason),
+                _ => ("open", ""),
+            };
+            if (e is BridgeWebSocketEvent.Closed) sockets.Remove(id);
+            Invoke("__signet_websocketEvent", id, kind, data);
+        });
+        IBridgeWebSocket? socket = null;
+        if (sockets.Count < MaxSockets && Uri.TryCreate(urlString, UriKind.Absolute, out var url))
+        {
+            // Registered before the factory runs, so an event it sends at once is not dropped.
+            sockets[id] = NoSocket.Instance;
+            try { socket = WebSocketFactory?.Invoke(url, Deliver); }
+            catch (Exception) { socket = null; }
+            if (socket is null) sockets.Remove(id);
+        }
+        if (socket is null)
+        {
+            Trace($"websocket refused {Redacted(urlString)}");
+            Post(() => { if (owner == generation) Invoke("__signet_websocketEvent", id, "close", "refused"); });
+            return;
+        }
+        Trace($"websocket open {Redacted(urlString)}");
+        sockets[id] = socket;
+    }
+
+    /// <summary>Holds a socket's place while its factory runs.</summary>
+    private sealed class NoSocket : IBridgeWebSocket
+    {
+        public static readonly NoSocket Instance = new();
+        public void Send(string text) { }
+        public void Close() { }
     }
 
     // ---- Remote signers --------------------------------------------------------------------------

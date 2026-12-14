@@ -47,8 +47,7 @@ public sealed partial class ChainSidePicker : UserControl
         {
             foreach (var candidate in Enum.GetValues<ChainSide>()) picker.Items.Add(Title(candidate));
             picker.SelectedIndex = (int)side;
-            ToolTipService.SetToolTip(picker, $"Switch between Tezos and {l2Name}.");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(picker, "Chain");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(picker, $"On {Title(side)}. Switch between Tezos and {l2Name}.");
             picker.SelectionChanged += (_, _) =>
             {
                 if (picker.SelectedIndex < 0 || (ChainSide)picker.SelectedIndex == this.side) return;

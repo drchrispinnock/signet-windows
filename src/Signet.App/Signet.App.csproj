@@ -35,6 +35,10 @@
     <PackageReference Include="Microsoft.ClearScript.V8.Native.win-arm64" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Signet's Reown (WalletConnect) project id, read by WalletConnect.ProjectID (upstream: Info.plist SignetWalletConnectProjectID). -->
+    <AssemblyMetadata Include="SignetWalletConnectProjectID" Value="1ea6a685fd60489fba3ca8f31ae4c909" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Signet.Core\Signet.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

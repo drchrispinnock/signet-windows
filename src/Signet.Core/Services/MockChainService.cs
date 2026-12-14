@@ -156,13 +156,16 @@ public sealed class MockChainService : IChainService
         return Task.FromResult(new SentOperation("ooMockWithdraw"));
     }
 
+    /// <summary>A well-formed operation hash, so the EVM-side hash can be computed from it.</summary>
+    public const string MockEVMCallHash = "opTSW7iQkQ3DkjCEid7MY3DCXH1LyVuYDrU44nJt2o1RZRGfEaH";
+
     public Task<TransferEstimate> EstimateEVMCall(Wallet wallet, EVMCall call) =>
         Task.FromResult(new TransferEstimate(0.0013m, 0, 0.0013m + call.Tez, 1300, 0, new OperationLimits("1300", 1300, 0)));
 
     public Task<SentOperation> SendEVMCall(Wallet wallet, SigningKey signer, EVMCall call, OperationLimits limits)
     {
         CheckPassphrase(wallet, signer);
-        return Task.FromResult(new SentOperation("ooMockEVMCall"));
+        return Task.FromResult(new SentOperation(MockEVMCallHash));
     }
 
     public Task<TransferEstimate> EstimateEtherlinkLink(Wallet wallet) =>
@@ -178,6 +181,10 @@ public sealed class MockChainService : IChainService
     public Task<SignedPayload> SignPayload(SigningKey signer, string payloadHex)
     {
         if (signer is SigningKey.Secret { Passphrase: "wrong" }) throw new ChainError.WrongPassphrase();
+        // A 32-byte digest (an EVM message for WalletConnect) gets a well-formed edsig: the
+        // digest twice, so tests can see what was signed.
+        if (payloadHex.Length == 64 && Convert.FromHexString(payloadHex) is var digest)
+            return Task.FromResult(new SignedPayload("edpkMock", Base58.CheckEncode([9, 245, 205, 134, 18], [.. digest, .. digest])));
         return Task.FromResult(new SignedPayload("edpkMock", $"edsigMock{payloadHex[^Math.Min(8, payloadHex.Length)..]}"));
     }
 

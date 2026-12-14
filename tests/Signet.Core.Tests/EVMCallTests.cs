@@ -130,8 +130,8 @@ public class SendToEVMAddressTests
         Assert.IsType<SendViewModel.Step.Confirm>(send.CurrentStep);
         Assert.Equal(1.5013m, send.Estimate?.Total);   // the mock's fee plus the call's tez: the amount reached the call
         await send.Send();
-        Assert.Equal("ooMockEVMCall", send.Sent?.Hash);
-        Assert.Null(send.EVMTransactionHash);   // the mock's hash is not a real operation hash
+        Assert.Equal(MockChainService.MockEVMCallHash, send.Sent?.Hash);
+        Assert.Equal(EVMCall.TransactionHashForOperation(MockChainService.MockEVMCallHash), send.EVMTransactionHash);   // the mock's hash is a well-formed operation hash
     }
 
     [Fact]

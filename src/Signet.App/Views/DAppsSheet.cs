@@ -9,28 +9,37 @@ using Signet.ViewModels;
 
 namespace Signet.App.Views;
 
-/// <summary>Pair with a dApp by pasting its Octez Connect code, and manage existing connections.</summary>
-public sealed partial class ConnectDAppSheet : Sheet
+/// <summary>
+/// The one place for dApps: paste a pairing code of either kind and see every connection.
+/// Octez Connect (Tezos) and WalletConnect (EVM dApps on the Layer 2) codes look nothing alike,
+/// so Signet tells them apart itself (<c>DAppCodeKind</c>) and nobody has to know which a dApp uses.
+/// Pairing hands over to the dashboard, which shows the wait until the dApp's request opens.
+/// </summary>
+public sealed partial class DAppsSheet : Sheet
 {
     private readonly WalletViewModel model;
     private readonly DAppConnectionManager dapps;
+    private readonly WalletConnectManager walletConnect;
     private readonly Ellipse statusLight = new() { Width = 8, Height = 8 };
     private readonly TextBlock statusText = new() { Style = (Style)Application.Current.Resources["CaptionSecondaryText"], VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel startFailure = new() { Spacing = 8 };
     // Masked like a password: whoever holds the code can pair their own wallet
     // with that dApp session, so it should not sit readable on screen.
     private readonly PasswordBox code = new() { PlaceholderText = "Paste the code from the dApp" };
-    private readonly Button pairButton = new() { Content = "Pair", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+    private readonly Button connectButton = new() { Content = "Connect", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
     private readonly ProgressRing pairing = new() { Width = 16, Height = 16, IsActive = true, Visibility = Visibility.Collapsed };
+    private readonly TextBlock error = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly StackPanel connected = new() { Spacing = 10 };
-    private readonly StackPanel pairingState = new();
-    private readonly TextBlock message = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private bool isPairing;
 
-    public ConnectDAppSheet(WalletViewModel model) : base("Connect to a dApp", 520)
+    /// <summary>One connection in the list, whichever protocol it came through.</summary>
+    private sealed record Connection(string Id, string Name, Uri? Icon, string Layer, string Detail, Func<Task> Disconnect);
+
+    public DAppsSheet(WalletViewModel model) : base("dApps", 540)
     {
         this.model = model;
         dapps = model.Dapps;
+        walletConnect = model.WalletConnect;
 
         var status = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         statusLight.VerticalAlignment = VerticalAlignment.Center;
@@ -41,40 +50,47 @@ public sealed partial class ConnectDAppSheet : Sheet
 
         Form.Children.Add(new TextBlock { Text = "Pairing code" });
         Form.Children.Add(code);
-        Form.Children.Add(Note("In the dApp choose Octez Connect (or Beacon), then “Pair wallet on another device” and copy the code. Signet connects over the Tezos relay; the dApp can be in any browser."));
+        Form.Children.Add(Note("In the dApp, choose Signet, Octez Connect, Beacon or WalletConnect, and copy the pairing code (for Octez Connect, under “Pair wallet on another device”). Signet works out which kind it is. A link from the dApp in your browser connects without this window."));
         var pairRow = new Grid { ColumnSpacing = 8 };
         pairRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         pairRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         pairRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         pairRow.Children.Add(pairing);
-        Grid.SetColumn(pairButton, 2);
-        pairRow.Children.Add(pairButton);
+        error.Style = (Style)Application.Current.Resources["ErrorText"];
+        error.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(error, 1);
+        pairRow.Children.Add(error);
+        Grid.SetColumn(connectButton, 2);
+        pairRow.Children.Add(connectButton);
         Form.Children.Add(pairRow);
 
         Form.Children.Add(new TextBlock { Text = "Connected dApps", Style = (Style)Application.Current.Resources["SheetTitle"], Margin = new Thickness(0, 8, 0, 0) });
         Form.Children.Add(connected);
-        Form.Children.Add(pairingState);
-        Form.Children.Add(message);
 
         CloseButtonText = "Done";
         DefaultButton = ContentDialogButton.Close;
-        pairButton.Click += (_, _) => Pair();
+        connectButton.Click += (_, _) => Connect();
         code.PasswordChanged += (_, _) => Validate();
+        code.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Enter) return;
+            e.Handled = true;
+            Connect();
+        };
         dapps.PropertyChanged += Changed;
-        model.PropertyChanged += ModelChanged;
+        walletConnect.PropertyChanged += Changed;
         Closed += (_, _) =>
         {
             dapps.PropertyChanged -= Changed;
-            model.PropertyChanged -= ModelChanged;
+            walletConnect.PropertyChanged -= Changed;
         };
         Opened += async (_, _) =>
         {
-            TakePendingCode();
             await dapps.ReloadPermissions();
+            await walletConnect.Refresh();
         };
         UpdateStatus();
         UpdateConnected();
-        UpdatePairing();
         Validate();
     }
 
@@ -85,131 +101,125 @@ public sealed partial class ConnectDAppSheet : Sheet
             case nameof(DAppConnectionManager.IsStarted) or nameof(DAppConnectionManager.LastError):
                 UpdateStatus();
                 break;
-            case nameof(DAppConnectionManager.Permissions):
+            case nameof(DAppConnectionManager.Permissions) or nameof(WalletConnectManager.Sessions):
                 UpdateConnected();
-                break;
-            case nameof(DAppConnectionManager.Pairing):
-                UpdatePairing();
-                break;
-            case nameof(DAppConnectionManager.Current):
-                // Only one sheet can be up at a time: step aside as soon as the dApp's first request
-                // arrives, so the approval sheet can show without the user having to close this one.
-                if (dapps.Current is not null) Hide();
                 break;
         }
     }
 
-    private void ModelChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(WalletViewModel.PendingPairingCode)) TakePendingCode();
-    }
-
     protected override void Validate() =>
-        pairButton.IsEnabled = !isPairing && code.Password.Trim().Length > 0;
+        connectButton.IsEnabled = !isPairing && code.Password.Trim().Length > 0;
 
     private void UpdateStatus()
     {
         var failed = dapps.LastError is not null;
         statusLight.Fill = new SolidColorBrush(dapps.IsStarted ? Microsoft.UI.Colors.Green : failed ? Microsoft.UI.Colors.Red : Microsoft.UI.Colors.Gray);
-        statusText.Text = dapps.IsStarted ? "Octez Connect running" : failed ? "Octez Connect failed" : "Starting…";
-        ToolTipService.SetToolTip(statusText, dapps.LastError ?? "Connected to the Tezos relay");
+        statusText.Text = dapps.IsStarted ? "Connected to the relay" : failed ? "Octez Connect failed" : "Starting…";
+        ToolTipService.SetToolTip(statusText, dapps.LastError ?? "Signet is listening for Tezos dApps");
         startFailure.Children.Clear();
-        if (dapps.LastError is { } error && !dapps.IsStarted)
+        if (dapps.LastError is { } failure && !dapps.IsStarted)
         {
-            startFailure.Children.Add(new TextBlock { Text = error, Style = (Style)Application.Current.Resources["ErrorText"] });
+            startFailure.Children.Add(new TextBlock { Text = failure, Style = (Style)Application.Current.Resources["ErrorText"] });
             var retry = new Button { Content = "Try again" };
             retry.Click += async (_, _) => await dapps.Restart();
             startFailure.Children.Add(retry);
         }
     }
 
+    private IReadOnlyList<Connection> Connections()
+    {
+        var tezos = dapps.Permissions.Select(permission => new Connection(
+            $"oc-{permission.Id}", permission.AppName, permission.AppIcon,
+            permission.NetworkType.StartsWith("tezosx", StringComparison.Ordinal) ? Brand.L2 : "Tezos",
+            $"{WalletName(permission.Address)} · {permission.NetworkType} · {string.Join(", ", permission.Scopes)}",
+            () => dapps.Disconnect(permission)));
+        var evm = walletConnect.Sessions.Select(session => new Connection(
+            $"wc-{session.Id}", session.Peer.Name,
+            session.Peer.Icons.FirstOrDefault() is { } icon && Uri.TryCreate(icon, UriKind.Absolute, out var url) ? url : null,
+            $"{Brand.L2} EVM", SessionDetail(session),
+            () => walletConnect.Disconnect(session)));
+        return [.. tezos, .. evm];
+    }
+
     private void UpdateConnected()
     {
         connected.Children.Clear();
-        if (dapps.Permissions.Count == 0)
+        var rows = Connections();
+        if (rows.Count == 0)
         {
             connected.Children.Add(new TextBlock { Text = "None yet.", Style = (Style)Application.Current.Resources["SecondaryText"] });
             return;
         }
-        foreach (var permission in dapps.Permissions)
+        foreach (var item in rows)
         {
             var row = new Grid { ColumnSpacing = 10 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(new DAppIconView(permission.AppIcon, 28));
+            row.Children.Add(new DAppIconView(item.Icon, 28));
             var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new TextBlock { Text = permission.AppName });
+            var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            title.Children.Add(new TextBlock { Text = item.Name, VerticalAlignment = VerticalAlignment.Center });
+            title.Children.Add(new Border
+            {
+                Child = new TextBlock { Text = item.Layer, FontSize = 11 },
+                Padding = new Thickness(6, 1, 6, 1), CornerRadius = new CornerRadius(8), VerticalAlignment = VerticalAlignment.Center,
+                Background = (Brush)Application.Current.Resources["ControlFillColorSecondaryBrush"],
+            });
+            text.Children.Add(title);
             text.Children.Add(new TextBlock
             {
-                Text = $"{WalletName(permission.Address)} · {permission.NetworkType} · {string.Join(", ", permission.Scopes)}",
+                Text = item.Detail,
                 Style = (Style)Application.Current.Resources["CaptionSecondaryText"], TextWrapping = TextWrapping.Wrap,
             });
             Grid.SetColumn(text, 1);
             row.Children.Add(text);
             var disconnect = new Button { Content = "Disconnect", VerticalAlignment = VerticalAlignment.Center };
-            disconnect.Click += async (_, _) => await dapps.Disconnect(permission);
+            disconnect.Click += async (_, _) => await item.Disconnect();
             Grid.SetColumn(disconnect, 2);
             row.Children.Add(disconnect);
             connected.Children.Add(row);
         }
         var all = new Button { Content = "Disconnect all", Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"] };
-        all.Click += async (_, _) => await dapps.DisconnectAll();
+        all.Click += async (_, _) => await DisconnectAll();
         connected.Children.Add(all);
-    }
-
-    private void UpdatePairing()
-    {
-        pairingState.Children.Clear();
-        switch (dapps.Pairing)
-        {
-            case DAppConnectionManager.PairingState.Waiting waiting:
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                row.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true });
-                row.Children.Add(new TextBlock { Text = $"Pairing with {waiting.Name}… waiting for the dApp to answer over the relay.", Style = (Style)Application.Current.Resources["SecondaryText"], TextWrapping = TextWrapping.Wrap });
-                pairingState.Children.Add(row);
-                break;
-            case DAppConnectionManager.PairingState.Paired paired:
-                pairingState.Children.Add(new TextBlock
-                {
-                    Text = $"Paired with {paired.Name}. It will now ask for permission; approve it in the next window.",
-                    Foreground = new SolidColorBrush(Microsoft.UI.Colors.Green), TextWrapping = TextWrapping.Wrap,
-                });
-                break;
-            case DAppConnectionManager.PairingState.Failed failed:
-                pairingState.Children.Add(new TextBlock { Text = failed.Reason, Style = (Style)Application.Current.Resources["ErrorText"] });
-                break;
-        }
     }
 
     private string WalletName(string address) =>
         model.Wallets.FirstOrDefault(w => w.Address.Value == address)?.Alias ?? new Address(address).Shortened();
 
-    /// <summary>A code that arrived through a signet:// link is pasted and paired automatically.</summary>
-    private void TakePendingCode()
+    private string SessionDetail(WalletConnect.Session session)
     {
-        if (model.PendingPairingCode is not { } pending) return;
-        model.PendingPairingCode = null;
-        code.Password = pending;
-        Pair();
+        var account = model.Wallets.FirstOrDefault(w => w.Address.Value == session.Account)?.Alias ?? session.Account;
+        var chain = model.WalletConnectChains.FirstOrDefault(c => c.ChainID == session.Chain)?.Name ?? $"chain {session.Chain}";
+        var host = session.Peer.Host is { } h ? $"{h} · " : "";
+        string alias;
+        try { alias = new EVMAddress(session.Alias).Shortened; }
+        catch (EVMAddress.Problem) { alias = session.Alias; }
+        return $"{host}{account} as {alias} · {chain}";
     }
 
-    private async void Pair()
+    /// <summary>
+    /// Pairs, then steps aside: the dashboard shows the wait, and the dApp's request is the next
+    /// sheet. A code refused at once keeps the sheet up with the reason.
+    /// </summary>
+    private async void Connect()
     {
+        if (isPairing || code.Password.Trim().Length == 0) return;
         isPairing = true;
         pairing.Visibility = Visibility.Visible;
-        message.Visibility = Visibility.Collapsed;
+        error.Visibility = Visibility.Collapsed;
         Validate();
         try
         {
-            await dapps.Pair(code.Password.Trim());
+            await model.StartPairing(code.Password);
             code.Password = "";
+            Hide();
         }
         catch (Exception e)
         {
-            message.Text = e.Message;
-            message.Style = (Style)Application.Current.Resources["ErrorText"];
-            message.Visibility = Visibility.Visible;
+            error.Text = e.Message;
+            error.Visibility = Visibility.Visible;
         }
         finally
         {
@@ -217,6 +227,12 @@ public sealed partial class ConnectDAppSheet : Sheet
             pairing.Visibility = Visibility.Collapsed;
             Validate();
         }
+    }
+
+    private async Task DisconnectAll()
+    {
+        await dapps.DisconnectAll();
+        foreach (var session in walletConnect.Sessions.ToList()) await walletConnect.Disconnect(session);
     }
 }
 
