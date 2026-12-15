@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
+using Signet.Services;
 using Thumbnail = Signet.Services.ImageLoader.Thumbnail;
 
 namespace Signet.App.Services;
@@ -57,7 +58,7 @@ public static class ArtworkImages
         try
         {
             if (await Signet.Services.ImageLoader.Shared.ImageFor(urls, decodePixels) is { } thumbnail)
-                source = await SourceFor(thumbnail);
+                source = await SourceFor(thumbnail, decodePixels);
         }
         catch (Exception) { source = null; }
         if (source is not null) Remember(key, source);
@@ -67,10 +68,11 @@ public static class ArtworkImages
     }
 
     /// <summary>A thumbnail as something an <c>Image</c> can show. UI thread.</summary>
-    private static async Task<ImageSource> SourceFor(Thumbnail thumbnail)
+    private static async Task<ImageSource> SourceFor(Thumbnail thumbnail, int decodePixels)
     {
+        var data = thumbnail.IsSVG ? await Task.Run(() => SvgCompatibility.ForDirect2D(thumbnail.Data, decodePixels)) : thumbnail.Data;
         using var stream = new InMemoryRandomAccessStream();
-        await stream.WriteAsync(thumbnail.Data.AsBuffer());
+        await stream.WriteAsync(data.AsBuffer());
         stream.Seek(0);
         if (thumbnail.IsSVG)
         {

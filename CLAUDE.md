@@ -166,6 +166,9 @@ tree), and the hashes cited here are the new ones. Ported:
   that names artwork Signet cannot show is listed with a placeholder tile (`TzKTService.HasArtwork`);
   `token_info` reads allow 4 MB. .NET's `Uri` takes a data URL of several megabytes, so
   candidates stay `Uri`s.
+  `SvgCompatibility` (Windows only) rewrites an SVG just before `SvgImageSource` gets it: Direct2D
+  reads an embedded picture only from `xlink:href`, so a plain `href` is repeated there, and a
+  document with a `viewBox` is sized to the tile. Animations show their first frame.
 - The chain layer with approved limits (S14), `SentOperation`, `Portfolio` (S26) and chain pinning
   (S12): `ChainService`, `MockChainService`, `TaquitoChainService`, `TzKTService`, `NodeMonitor`
   and the rest as before; `TokenMetadataResolver` (metadata the indexer lacks, read from the
