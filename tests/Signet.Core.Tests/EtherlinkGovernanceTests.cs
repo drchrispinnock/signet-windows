@@ -23,7 +23,7 @@ public class EtherlinkGovernanceTests
         // Shown only with Layer 2 on, and never where no contract is set.
         Assert.True(Network.Mainnet.CanGovernEtherlink && !Network.Mainnet.UsingL2(false, Network.Mainnet.L2RPCURL).CanGovernEtherlink);
         Assert.Equal([Slow, Fast], Network.Mainnet.L2On().EtherlinkGovernanceProcesses);
-        foreach (var network in new[] { Network.Shadownet, Network.Bakingnet, Network.Ushuaianet, Network.Quantumnet, Network.Custom })
+        foreach (var network in new[] { Network.Shadownet, Network.Bakingnet, Network.Ushuaianet, Network.Viennanet, Network.Quantumnet, Network.Custom })
             Assert.True(network.EtherlinkGovernanceContracts.IsEmpty && !network.L2On().CanGovernEtherlink, network.Name);
         var fastOnly = Network.Mainnet.L2On().UsingEtherlinkGovernance(null, Slow);
         Assert.True(fastOnly.CanGovernEtherlink && fastOnly.EtherlinkGovernanceProcesses.SequenceEqual([Fast]) && !fastOnly.IsUsingDefaultEtherlinkGovernance(Slow));

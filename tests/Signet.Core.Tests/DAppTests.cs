@@ -56,6 +56,7 @@ public class DAppRequestParsingTests
         Assert.Equal(Network.Mainnet, DAppRequest.NetworkFor("mainnet", null));
         Assert.Equal(Network.Shadownet, DAppRequest.NetworkFor("shadownet", null));
         Assert.Equal(Network.Ushuaianet, DAppRequest.NetworkFor("ushuaianet", null));
+        Assert.Equal(Network.Viennanet, DAppRequest.NetworkFor("viennanet", null));
         Assert.Equal(Network.Shadownet, DAppRequest.NetworkFor("custom", new Uri("https://rpc.shadownet.teztnets.com")));
         Assert.Equal("custom", DAppRequest.NetworkFor("custom", new Uri("https://rpc.example.org"))?.Chain);
         Assert.Null(DAppRequest.NetworkFor("ghostnet", null));

@@ -127,7 +127,7 @@ contract. Then pin it with `git -C upstream checkout <sha>; git add upstream` an
 
 ## Status
 
-The pin is upstream `de10f02` (main, 2026-12-14, after release 0.9.24), and everything up to it is ported: every
+The pin is upstream `4a2b54f` (release 0.9.26, 2026-12-17: Viennanet), and everything up to it is ported: every
 feature (TzEL included), the infrastructure behind them, and every upstream test suite (the
 Linux/FreeBSD build commits `00269fa`, `445e047`, `98dd8d7`, `45f6849`, `548b3b1`, `a85aa92`, `52dca2f`, `36dfdf0` need nothing
 here, nor do the iOS commit `0c263c2`, the test host's App Nap fix `a533563`, the manuscript, release-workflow and bridge-only commits, nor
@@ -384,6 +384,10 @@ Windows-specific porting notes:
     independence.
   - Still open: G02 master-key encryption, separating scanned commitments from the key file,
     and E01 to E03 in the Octez Connect SDK.
+
+- Viennanet (upstream `2aacc27`): `Network.Viennanet`, the Vienna proposal's testnet, chain id
+  pinned. The silent-dApp fix `8d870b5` is a Swift exclusivity crash C# does not have; its test
+  (`14256ee`) is `DAppsSheetTests.ASilentDAppIsReportedByName`, through `DappFirstRequestWaitOverride`.
 
 - Shadownet (Previewnet) (upstream `e1346df`): `Network.ShadownetPreviewnet`, Shadownet's layer 1
   with the Tezos X Previewnet rollup as Layer 2, on by default (`L2EnabledByDefault`; saved state

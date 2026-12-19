@@ -248,6 +248,7 @@ public class NodeIdentityTests
         Assert.Equal("NetXsqzbfFenSTS", Network.Shadownet.ExpectedChainID);
         Assert.Equal("NetXvNVUNbWHxGt", Network.Bakingnet.ExpectedChainID);
         Assert.Equal("NetXpX8WSZkAZZA", Network.Ushuaianet.ExpectedChainID);
+        Assert.Equal("NetXXGRzjzGYBK5", Network.Viennanet.ExpectedChainID);
         Assert.True(Network.Weeklynet.ExpectedChainID is null && Network.Quantumnet.ExpectedChainID is null && Network.Custom.ExpectedChainID is null);
     }
 

@@ -452,9 +452,9 @@ public sealed record Network
         expectedChainID: "NetXvNVUNbWHxGt");
 
     /// <summary>
-    /// The protocol-proposal testnet of the day (Ushuaia, October 2026). teztnets.com also
-    /// aliases it as "currentnet", but TzKT names its instance after the protocol, so the entry
-    /// is the protocol's own: when the next proposal's network appears, replace this one.
+    /// The Ushuaia protocol's testnet (October 2026). teztnets.com also aliases protocol networks
+    /// ("currentnet", "proposednet"), but TzKT names its instances after the protocol, so each
+    /// entry is the protocol's own: remove this one when Ushuaianet is retired.
     /// </summary>
     public static readonly Network Ushuaianet = new(
         name: "Ushuaianet",
@@ -465,6 +465,17 @@ public sealed record Network
         faucetURL: new Uri("https://faucet.ushuaianet.teztnets.com"),
         explorerURL: new Uri("https://ushuaianet.tzkt.io"),
         expectedChainID: "NetXpX8WSZkAZZA");
+
+    /// <summary>The testnet for the Vienna protocol proposal, launched 17 December 2026.</summary>
+    public static readonly Network Viennanet = new(
+        name: "Viennanet",
+        chain: "viennanet",
+        rpcURL: new Uri("https://rpc.viennanet.teztnets.com"),
+        tezosDomainsURL: null,
+        tzktURL: new Uri("https://api.viennanet.tzkt.io"),
+        faucetURL: new Uri("https://faucet.viennanet.teztnets.com"),
+        explorerURL: new Uri("https://viennanet.tzkt.io"),
+        expectedChainID: "NetXXGRzjzGYBK5");
 
     /// <summary>
     /// Weeklynet restarts every Wednesday from tezos/tezos master and its hosts carry the launch
@@ -511,7 +522,7 @@ public sealed record Network
         tzktURL: null);
 
     /// <summary>Networks offered in the Networks sheet and the badge, in display order, each with its default node.</summary>
-    public static IReadOnlyList<Network> All => [Mainnet, Shadownet, ShadownetPreviewnet, Bakingnet, Ushuaianet, Weeklynet, Quantumnet, Custom];
+    public static IReadOnlyList<Network> All => [Mainnet, Shadownet, ShadownetPreviewnet, Bakingnet, Ushuaianet, Viennanet, Weeklynet, Quantumnet, Custom];
 
     public static Network? Named(string? name) => All.FirstOrDefault(n => n.Name == name);
 }

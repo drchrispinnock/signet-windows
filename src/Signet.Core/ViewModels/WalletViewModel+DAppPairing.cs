@@ -61,6 +61,8 @@ public sealed partial class WalletViewModel
 
     /// <summary>How long the dashboard waits for a paired dApp's first request before saying so.</summary>
     public static TimeSpan DappFirstRequestWait { get; set; } = TimeSpan.FromSeconds(90);
+    /// <summary>Shortens <c>DappFirstRequestWait</c> in tests.</summary>
+    public TimeSpan? DappFirstRequestWaitOverride { get; set; }
 
     /// <summary>
     /// Starts pairing with whichever kind of dApp <c>code</c> is for. Problems known at once (no
@@ -134,10 +136,11 @@ public sealed partial class WalletViewModel
     private async Task WatchFirstRequest(Guid attempt, DAppCodeKind kind)
     {
         var clock = Stopwatch.StartNew();
+        var wait = DappFirstRequestWaitOverride ?? DappFirstRequestWait;
         // A request the bridge refuses (or a relay error) only shows as a new LastError: say it
         // here rather than leave the dashboard waiting for a request that will never open.
         var errorBefore = Dapps.LastError;
-        while (clock.Elapsed < DappFirstRequestWait)
+        while (clock.Elapsed < wait)
         {
             if (DappConnecting?.Attempt != attempt) return;
             switch (kind)

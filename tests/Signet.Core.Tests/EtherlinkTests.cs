@@ -66,7 +66,7 @@ public class EtherlinkNetworkTests
         Assert.True(Network.Shadownet.HasL2 && Network.Shadownet.L2RPCURL?.Host == "michelson.etherlink.shadownet.octez.io");
         Assert.True(Network.Mainnet.L2On().HasL2 && Network.Mainnet.L2On().IsUsingDefaultL2Node && Network.Mainnet.L2On() == Network.Mainnet);
         Assert.True(Network.Mainnet.ExpectedL2ChainID == "NetXohUVN5QWR4f" && Network.Shadownet.ExpectedL2ChainID == "NetXtLrzvQDobza");
-        foreach (var network in new[] { Network.Bakingnet, Network.Ushuaianet, Network.Quantumnet, Network.Custom })
+        foreach (var network in new[] { Network.Bakingnet, Network.Ushuaianet, Network.Viennanet, Network.Quantumnet, Network.Custom })
             Assert.True(!network.L2Enabled && network.L2RPCURL is null && !network.HasL2, network.Name);
         // Switched on without a node is not usable yet; off with a node keeps the node for later.
         var on = Network.Bakingnet.UsingL2(true, null);

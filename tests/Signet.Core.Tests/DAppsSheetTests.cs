@@ -70,4 +70,21 @@ public class DAppsSheetTests
         await Assert.ThrowsAsync<Refused>(() => model.StartPairing("OCTEZ-CODE"));
         Assert.Null(model.DappConnecting);
     }
+
+    /// <summary>
+    /// Giving up on a silent dApp names it and does not crash: the line that says so once read
+    /// <c>dappConnecting</c> while writing it, which the Swift runtime aborts on.
+    /// </summary>
+    [Fact]
+    public async Task ASilentDAppIsReportedByName()
+    {
+        var model = new WalletViewModel(WalletViewModel.SampleWallets, new MockChainService());
+        model.PairDAppOverride = _ => Task.FromResult("Quiet dApp");
+        model.DappFirstRequestWaitOverride = TimeSpan.FromMilliseconds(50);
+        model.ConnectDApp("OCTEZ-CODE");
+        for (var i = 0; i < 500 && model.DappConnecting?.Phase is not DAppConnecting.PhaseValue.Failed; i++)
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        var failed = Assert.IsType<DAppConnecting.PhaseValue.Failed>(model.DappConnecting?.Phase);
+        Assert.StartsWith("Quiet dApp has not asked for anything yet", failed.Reason);
+    }
 }
