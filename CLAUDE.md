@@ -93,10 +93,19 @@ freshly installed SDK may need the shell's PATH refreshed before `dotnet` is fou
 ## Taquito bridge: shared, never forked
 
 All chain access, signing, Ledger APDUs, Octez Connect and key encryption run in the Mac app's
-JavaScript bundle. The Windows app embeds `upstream/Signet/Resources/taquito-bridge.js` unchanged
-(see `Signet.Core.csproj`). Don't copy or edit it here. If the bridge needs a change, make it
-upstream in `TaquitoBridge/src` and rebuild there (`npm install && npm run build`, which needs
-Node.js). Then advance the submodule.
+JavaScript bundle, embedded unchanged (see `Signet.Core.csproj`). Don't copy or edit it here.
+Since December 2026 (after upstream 0.9.26) the bridge is its own repository,
+drchrispinnock/signet-bridge, which upstream carries as the submodule `upstream/TaquitoBridge`:
+the bundle is `upstream/TaquitoBridge/dist/taquito-bridge.js` (clone with `--recursive`, or
+`git submodule update --init --recursive`; CI already checks out submodules recursively), and
+signet-bridge's README documents the host contract `TaquitoBridge.cs` implements. Earlier pins
+have it in `upstream/Signet/Resources`; the csproj takes whichever exists (`SignetBridgeBundle`).
+Take the bridge through upstream's pin, never a pin of signet-bridge of your own, so the bundle
+is the one the upstream code you mirror was written against. If the bridge needs a change, make
+it in signet-bridge (`npm ci && npm run build && npm test`, which needs Node.js), then advance
+upstream's pin, then this one. The bridge exports `signingCalls()`; when advancing past the split,
+port upstream's `TaquitoBridgeTests.nativeSigningPolicyMatchesTheBundle` so `SigningCalls` is
+checked against it.
 
 Since upstream `e2cf43f` (November 2026) the bundled library is octez.js (`@tezos-x/octez.js`,
 Trilitech's fork of Taquito with the same API) and Octez Connect 5.0.5; the names

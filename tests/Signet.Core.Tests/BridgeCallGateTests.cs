@@ -87,7 +87,7 @@ public class BridgeCallGateTests
         var hanging = bridge.CallWithin(TimeSpan.FromMilliseconds(50), "hang");
         var next = bridge.Call("version");
         await Assert.ThrowsAsync<TaquitoBridge.BridgeError.TimedOut>(() => hanging);
-        Assert.Equal("0.15.0", (await next.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).StringValue);
+        Assert.Equal("0.16.0", (await next.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)).StringValue);
     }
 
     [Fact(Timeout = 15_000)]

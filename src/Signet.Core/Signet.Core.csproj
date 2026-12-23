@@ -13,9 +13,16 @@
     <PackageReference Include="QRCoder" />
     <PackageReference Include="ZXing.Net" />
   </ItemGroup>
+  <PropertyGroup>
+    <!-- The bridge bundle is built and committed in signet-bridge, which upstream carries as the
+         submodule TaquitoBridge (after upstream 0.9.26; checked out by submodules: recursive);
+         an earlier upstream pin has it in Signet/Resources. Either builds. -->
+    <SignetBridgeBundle>..\..\upstream\TaquitoBridge\dist\taquito-bridge.js</SignetBridgeBundle>
+    <SignetBridgeBundle Condition="!Exists('$(SignetBridgeBundle)')">..\..\upstream\Signet\Resources\taquito-bridge.js</SignetBridgeBundle>
+  </PropertyGroup>
   <ItemGroup>
-    <!-- The bundle is built and committed upstream; ship it as is, never copy or edit it here. -->
-    <EmbeddedResource Include="..\..\upstream\Signet\Resources\taquito-bridge.js" LogicalName="taquito-bridge.js" />
+    <!-- Ship the bundle as is, never copy or edit it here. -->
+    <EmbeddedResource Include="$(SignetBridgeBundle)" LogicalName="taquito-bridge.js" />
     <EmbeddedResource Include="..\..\upstream\Signet\Resources\tzel-shadownet-producer.json" LogicalName="tzel-shadownet-producer.json" />
   </ItemGroup>
   <ItemGroup>
