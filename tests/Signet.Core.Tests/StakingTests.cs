@@ -152,7 +152,8 @@ public class QuantumnetStakingTests
             await chain.WaitForConfirmation(s);
             await Task.Delay(TimeSpan.FromSeconds(8), TestContext.Current.CancellationToken);
             var after = await chain.TezBalanceFor(wallet.Address);
-            Assert.True(after.Staked >= 5, $"staked {after.Staked}");
+            // Staked tez are held as pseudotokens, so reading them back can round down a mutez or so (4.999999 seen).
+            Assert.True(after.Staked >= 4.99999m, $"staked {after.Staked}");
         }
         else
         {
