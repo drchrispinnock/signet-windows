@@ -13,7 +13,24 @@ public class TaquitoBridgeTests
     public async Task BundleLoadsAndReportsVersion()
     {
         var version = await TaquitoBridge.Shared.Call("version");
-        Assert.Equal(new JSONValue.String("0.15.0"), version);
+        Assert.Equal(new JSONValue.String("0.16.0"), version);
+    }
+
+    /// <summary>
+    /// The bridge (signet-bridge, upstream's <c>TaquitoBridge</c> submodule) declares which of its
+    /// exports sign, inject or hold a Ledger session; the native policy must be exactly that list,
+    /// or a signing call could be timed out as a read. Upstream's
+    /// <c>nativeSigningPolicyMatchesTheBundle</c>.
+    /// </summary>
+    [Fact]
+    public async Task NativeSigningPolicyMatchesTheBundle()
+    {
+        var declared = (await TaquitoBridge.Shared.Call("signingCalls")).ArrayValue;
+        Assert.NotNull(declared);
+        var names = declared.Select(n => n.StringValue).OfType<string>().ToList();
+        Assert.Equal(declared.Count, names.Count);
+        Assert.True(TaquitoBridge.SigningCalls.SetEquals(names),
+            $"native policy and bundle differ: {string.Join(", ", TaquitoBridge.SigningCalls.Except(names).Concat(names.Except(TaquitoBridge.SigningCalls)))}");
     }
 
     [Theory]
