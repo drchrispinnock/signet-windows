@@ -285,7 +285,9 @@ public class EtherlinkLiveTests
         var someone = new Address("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx");
         var balance = await new TaquitoChainService(Network.Shadownet.L2On()).EtherlinkBalanceFor(someone);
         Assert.True(balance >= 0);
-        await Assert.ThrowsAsync<ChainError.NoEtherlinkNode>(() => new TaquitoChainService(Network.Shadownet).EtherlinkBalanceFor(someone));
+        // Shadownet has Layer 2 on by default since 0.9.23, so turn it off to see the refusal.
+        var l2Off = Network.Shadownet.UsingL2(false, Network.Shadownet.L2RPCURL);
+        await Assert.ThrowsAsync<ChainError.NoEtherlinkNode>(() => new TaquitoChainService(l2Off).EtherlinkBalanceFor(someone));
         var wrongChain = Network.Shadownet.L2On() with { ExpectedL2ChainID = Network.Mainnet.ExpectedL2ChainID };
         var error = await Assert.ThrowsAsync<ChainError.WrongChain>(() => new TaquitoChainService(wrongChain).EtherlinkBalanceFor(someone));
         Assert.Equal(new ChainError.WrongChain(Network.Mainnet.ExpectedL2ChainID!, Network.Shadownet.ExpectedL2ChainID!), error);
